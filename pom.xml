@@ -46,6 +46,13 @@
             <groupId>com.techsenger.jeditermfx</groupId>
             <artifactId>jeditermfx-ui</artifactId>
             <version>${jeditermfx.version}</version>
+            <exclusions>
+                <!-- only needed to run local processes in a pty; jterm uses its own connectors -->
+                <exclusion>
+                    <groupId>org.jetbrains.pty4j</groupId>
+                    <artifactId>pty4j</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <!-- Built-in SSH client -->
         <dependency>
@@ -174,6 +181,30 @@
                                         <exclude>META-INF/*.DSA</exclude>
                                         <exclude>META-INF/*.RSA</exclude>
                                         <exclude>META-INF/MANIFEST.MF</exclude>
+                                    </excludes>
+                                </filter>
+                                <!-- jterm is Windows-only: drop the native libraries built for other systems -->
+                                <filter>
+                                    <artifact>net.java.dev.jna:jna</artifact>
+                                    <excludes>
+                                        <exclude>com/sun/jna/aix-*/**</exclude>
+                                        <exclude>com/sun/jna/darwin-*/**</exclude>
+                                        <exclude>com/sun/jna/dragonflybsd-*/**</exclude>
+                                        <exclude>com/sun/jna/freebsd-*/**</exclude>
+                                        <exclude>com/sun/jna/linux-*/**</exclude>
+                                        <exclude>com/sun/jna/openbsd-*/**</exclude>
+                                        <exclude>com/sun/jna/sunos-*/**</exclude>
+                                    </excludes>
+                                </filter>
+                                <filter>
+                                    <artifact>com.fazecast:jSerialComm</artifact>
+                                    <excludes>
+                                        <exclude>Android/**</exclude>
+                                        <exclude>FreeBSD/**</exclude>
+                                        <exclude>Linux/**</exclude>
+                                        <exclude>OpenBSD/**</exclude>
+                                        <exclude>OSX/**</exclude>
+                                        <exclude>Solaris/**</exclude>
                                     </excludes>
                                 </filter>
                             </filters>
