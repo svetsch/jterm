@@ -52,7 +52,7 @@ mvn -Pnative package
 The `native` profile runs `jpackage` from the JDK and produces two outputs:
 
 - `target\dist\jterm\jterm.exe`: a self-contained app folder (about 100 MB). It has its own trimmed Java runtime, so it runs on machines without Java.
-- `target\dist\jterm-1.1.0-windows-x64.zip`: the same folder, zipped for distribution.
+- `target\dist\jterm-1.1.1-windows-x64.zip`: the same folder, zipped for distribution.
 
 To build a Windows installer instead (Start-menu entry, desktop shortcut, per-user install), install the [WiX Toolset](https://wixtoolset.org/) and run:
 
