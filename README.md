@@ -55,6 +55,8 @@ To use another data folder, start jterm with `-Djterm.home=<dir>`.
 - **Terminal & commands**: open mode, sudo password, terminal type, charset, keep-alive, and per-profile predefined commands.
 - **Logging & advanced**: session log, pre-connect command, `-restrict-acl`, `-v`, extra arguments.
 
+The password fields (login, proxy and sudo) have a **Show** button that displays the password in clear text. They are masked again when you switch to another profile.
+
 ## Appearance
 
 **Settings** sets the application-wide appearance:

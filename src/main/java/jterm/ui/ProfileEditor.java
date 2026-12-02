@@ -18,6 +18,8 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputControl;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.Tooltip;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -229,7 +231,7 @@ public class ProfileEditor {
         f.section("Credentials");
         Button clearPw = new Button("Clear");
         clearPw.setOnAction(e -> password.clear());
-        f.row("Password", Form.hbox(password, clearPw),
+        f.row("Password", Form.hbox(revealable(password), clearPw),
                 "Kept in the encrypted profile vault. PuTTY gets it through a temporary -pwfile deleted after a few "
                         + "seconds. Leave empty to be prompted.");
         f.row("Private key file", fileField(privateKey, "PuTTY private key", "*.ppk"),
@@ -340,7 +342,7 @@ public class ProfileEditor {
         proxyPort.setPromptText("default");
         f.row("Proxy port", Form.hbox(proxyPort));
         f.row("Proxy user name", proxyUsername);
-        f.row("Proxy password", proxyPassword,
+        f.row("Proxy password", Form.hbox(revealable(proxyPassword)),
                 "PuTTY reads it only from a saved session: it is written in clear text into the generated PuTTY "
                         + "session. Leave empty to be prompted.");
         proxyCommand.setPromptText("connect %host %port\\n");
@@ -396,7 +398,7 @@ public class ProfileEditor {
         Button clearSudo = new Button("Clear");
         clearSudo.setOnAction(e -> sudoPassword.clear());
         sudoPassword.setPromptText("empty = use the login password");
-        f.row("sudo password", Form.hbox(sudoPassword, clearSudo),
+        f.row("sudo password", Form.hbox(revealable(sudoPassword), clearSudo),
                 "Typed automatically when a command marked \"auto password\" meets a password prompt. "
                         + "Global commands are edited in Tools > Global commands.");
         f.full(commands.node());
@@ -500,6 +502,8 @@ public class ProfileEditor {
 
     public void load(Profile p) {
         loading = true;
+        // passwords are masked again whenever another profile is shown
+        revealButtons.forEach(b -> b.setSelected(false));
         try {
             original = Json.copy(p, Profile.class);
 
@@ -723,6 +727,41 @@ public class ProfileEditor {
 
     // ================================================================================================================
     // Helpers
+
+    /** "Show" toggles of the password fields, reset to hidden when a profile is loaded. */
+    private final List<ToggleButton> revealButtons = new ArrayList<>();
+
+    /**
+     * Wraps a password field with a "Show" toggle that swaps it for a plain text field sharing the same text.
+     * The plain field follows the password field's prompt and disabled state.
+     */
+    private Node revealable(PasswordField field) {
+        TextField plain = new TextField();
+        plain.textProperty().bindBidirectional(field.textProperty());
+        plain.promptTextProperty().bind(field.promptTextProperty());
+        plain.disableProperty().bind(field.disableProperty());
+        ToggleButton show = new ToggleButton("Show");
+        show.setTooltip(new Tooltip("Show or hide the password"));
+        show.setFocusTraversable(false);
+        show.setMinWidth(javafx.scene.control.Control.USE_PREF_SIZE);
+        show.disableProperty().bind(field.disableProperty());
+        plain.visibleProperty().bind(show.selectedProperty());
+        plain.managedProperty().bind(show.selectedProperty());
+        field.visibleProperty().bind(show.selectedProperty().not());
+        field.managedProperty().bind(show.selectedProperty().not());
+        HBox box = Form.hbox(field, plain, show);
+        HBox.setHgrow(box, Priority.ALWAYS);
+        show.selectedProperty().addListener((o, was, now) -> {
+            show.setText(now ? "Hide" : "Show");
+            TextField target = now ? plain : field;
+            if (field.isFocused() || plain.isFocused()) {
+                target.requestFocus();
+                target.end();
+            }
+        });
+        revealButtons.add(show);
+        return box;
+    }
 
     private void observeAll() {
         List<Observable> props = new ArrayList<>();
