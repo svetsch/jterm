@@ -40,7 +40,7 @@ Use `-Djpackage.type=exe` for a `.exe` installer instead. The installer version 
 
 | What | Where |
 |---|---|
-| Profiles, passwords, commands | `%APPDATA%\jterm\profiles.vault`: one file encrypted with your **master password** (PBKDF2-SHA256 600k → AES-256-GCM). If you lose the password, the profiles cannot be recovered. |
+| Profiles, groups, users, passwords, commands | `%APPDATA%\jterm\profiles.vault`: one file encrypted with your **master password** (PBKDF2-SHA256 600k → AES-256-GCM). If you lose the password, the profiles cannot be recovered. |
 | Host keys accepted in terminal tabs | `%APPDATA%\jterm\known_hosts` |
 | Settings | `%APPDATA%\jterm\settings.json` |
 
@@ -54,6 +54,32 @@ To use another data folder, start jterm with `-Djterm.home=<dir>`.
 - **Proxy / jump host**: SOCKS4/5, HTTP, Telnet, Local command, and the three SSH proxy types. The jump host can be *another profile*, which allows multi-hop.
 - **Terminal & commands**: open mode, sudo password, terminal type, charset, keep-alive, and per-profile predefined commands.
 - **Logging & advanced**: session log, pre-connect command, `-restrict-acl`, `-v`, extra arguments.
+
+## Groups and inheritance
+
+Profiles are organised in a tree of groups (**New group**, Ctrl+G). Drag profiles and groups in the tree to move them, or choose the group in the **Session** tab. Deleting a group moves its content to the parent group.
+
+A group has the same tabs as a profile, and **every option set in a group is the default of the profiles and sub-groups inside it**:
+
+- An option left empty in a profile is inherited from its group, then from that group's parent, and so on. Empty fields show the value they inherit in grey (*inherited: 2222*), and lists show *Inherited: Yes*.
+- Setting an option in the profile overrides the inherited value. Clear the field, or pick the first entry of the list, to inherit again.
+- Commands add up: a terminal tab offers the profile's commands, those of its groups, and the global commands.
+- Name, notes and group are never inherited.
+- Tunnels and accepted host keys set in a profile replace the inherited ones.
+
+The tree shows how many settings each group defines; hover a group to list them. **Export as PuTTY saved session** and the PuTTY command line include the inherited options.
+
+## Saved users
+
+**Tools › Users** (or the **Users...** button in the Session tab) keeps a list of users. Each user has a user name, password, sudo password, private key and certificate.
+
+Select a user in a profile or a group (**Saved user**, Session tab) instead of typing the credentials again:
+
+- A user selected in a group applies to every profile inside it.
+- A profile or group that selects a user takes all its credentials from that user. Credentials set higher up in the tree are not mixed in, so a sudo password from another user never leaks in.
+- Credentials typed in the profile itself still override the user's.
+
+Users are stored in the encrypted vault with the profiles. Removing a user clears it from the profiles and groups that selected it.
 
 The password fields (login, proxy and sudo) have a **Show** button that displays the password in clear text. They are masked again when you switch to another profile.
 
@@ -107,7 +133,7 @@ The password is only ever sent in answer to a matching prompt, never typed on de
 
 - The password reaches PuTTY through a temporary `-pwfile`. The file is deleted after 20 s, and the password never appears on the command line.
 - Some settings can only be given to PuTTY through a saved session: proxy, GSSAPI, keyboard-interactive and jump-host profiles. jterm writes these into PuTTY saved sessions named `jterm - <profile> [id]`. **Tools › Remove generated PuTTY sessions** deletes them.
-- **File › Import PuTTY sessions** creates profiles from your existing saved sessions. **Profile › Export as PuTTY saved session** does the reverse.
+- **File › Import PuTTY sessions** creates profiles from your existing saved sessions, in a group named *Imported*. **Profile › Export as PuTTY saved session** does the reverse.
 
 ## Limits of the built-in terminal
 

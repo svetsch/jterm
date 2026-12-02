@@ -40,7 +40,7 @@ public class Command {
     public String expand(Profile p) {
         return text.replace("{user}", p.username == null ? "" : p.username)
                 .replace("{host}", p.host == null ? "" : p.host)
-                .replace("{port}", p.port == null ? String.valueOf(p.protocol.defaultPort) : String.valueOf(p.port));
+                .replace("{port}", p.port == null ? String.valueOf(p.protocol == null ? 22 : p.protocol.defaultPort) : String.valueOf(p.port));
     }
 
     @Override

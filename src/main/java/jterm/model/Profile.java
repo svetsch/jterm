@@ -8,10 +8,13 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * A remote connection profile. Every option PuTTY supports for starting a session is represented here.
+ * A remote connection profile, or the settings of a profile group. Every option PuTTY supports for starting a
+ * session is represented here.
  * <p>
- * Options typed {@link Toggle} or with a {@code DEFAULT}/{@code INHERIT} value are left to the base saved
- * session (or PuTTY's "Default Settings") when not set explicitly.
+ * Every option has an "unset" value: {@code null}, an empty string or list, 0 for the font size, or the
+ * {@code DEFAULT}/{@code INHERIT} constant of its enum. An unset option is inherited from the profile's group
+ * (and its parent groups, see {@code jterm.store.Inheritance}); when no group sets it either, PuTTY options are
+ * left to the base saved session (or PuTTY's "Default Settings") and the others take the defaults below.
  * Secrets are kept in clear in memory; the whole profile file is encrypted with the master password
  * (see {@code jterm.store.Vault}).
  */
@@ -22,15 +25,21 @@ public class Profile {
     // ---- Identity -------------------------------------------------------------------------------------------
     public String id = UUID.randomUUID().toString();
     public String name = "New profile";
-    public String group = "";
+    /** Group (a group profile) this profile or group belongs to; null = top level. */
+    public String groupId;
+    /** Group name of version 1 profiles, only read to migrate them. */
+    public String group;
     public String notes = "";
     public long lastUsed;
 
     // ---- Session --------------------------------------------------------------------------------------------
-    public Protocol protocol = Protocol.SSH;
+    /** null = inherited, SSH by default. */
+    public Protocol protocol;
     public String host = "";
     /** null = protocol default (or the base session's port). */
     public Integer port;
+    /** Saved user ({@link UserAccount}) supplying user name, passwords, key and certificate. */
+    public String userId;
     public String username = "";
     /** PuTTY saved session loaded first (-load); every explicit option of this profile overrides it. */
     public String baseSession = "";
@@ -63,7 +72,7 @@ public class Profile {
     /** Bypass authentication entirely (SshNoAuth). */
     public Toggle bypassAuth = Toggle.DEFAULT;
     /** Disconnect if authentication succeeds trivially (-no-trivial-auth). */
-    public boolean noTrivialAuth;
+    public Boolean noTrivialAuth;
     /** Authentication plugin command (AuthPlugin). */
     public String authPlugin = "";
 
@@ -76,7 +85,7 @@ public class Profile {
     public Toggle pty = Toggle.DEFAULT;
     public Toggle connectionSharing = Toggle.DEFAULT;
     /** Do not start a shell or command at all (-N). */
-    public boolean noShell;
+    public Boolean noShell;
     /** Remote command, passed through a short-lived -m file. */
     public String remoteCommand = "";
     /** Logical host name used for host key caching (-loghost). */
@@ -101,12 +110,13 @@ public class Profile {
     public String proxyExcludes = "";
 
     // ---- Serial ----------------------------------------------------------------------------------------------
-    public String serialLine = "COM1";
-    public int serialSpeed = 9600;
-    public int serialDataBits = 8;
-    public StopBits serialStopBits = StopBits.ONE;
-    public Parity serialParity = Parity.NONE;
-    public FlowControl serialFlowControl = FlowControl.XON_XOFF;
+    // (empty / null = inherited, then the DEFAULT_* values)
+    public String serialLine = "";
+    public Integer serialSpeed;
+    public Integer serialDataBits;
+    public StopBits serialStopBits;
+    public Parity serialParity;
+    public FlowControl serialFlowControl;
 
     // ---- Logging and advanced --------------------------------------------------------------------------------
     public LogMode logMode = LogMode.DEFAULT;
@@ -114,16 +124,18 @@ public class Profile {
     public String logFile = "";
     public LogClash logClash = LogClash.DEFAULT;
     public String preConnectCommand = "";
-    public boolean restrictAcl;
-    public boolean verbose;
+    public Boolean restrictAcl;
+    public Boolean verbose;
     /** Additional raw command-line arguments, appended as-is (double quotes group words). */
     public String extraArgs = "";
 
     // ---- Built-in terminal -----------------------------------------------------------------------------------
-    public String terminalType = "xterm-256color";
-    public String charset = "UTF-8";
-    /** SSH keep-alive interval in seconds, 0 = off. */
-    public int keepAliveSeconds = 30;
+    /** Empty = inherited, {@link #DEFAULT_TERMINAL_TYPE} by default. */
+    public String terminalType = "";
+    /** Empty = inherited, UTF-8 by default. */
+    public String charset = "";
+    /** SSH keep-alive interval in seconds, 0 = off, null = inherited ({@link #DEFAULT_KEEP_ALIVE} by default). */
+    public Integer keepAliveSeconds;
     // ---- Appearance (empty / 0 = application default) ---------------------------------------------------------
     /** Terminal colour scheme name, see {@link TerminalTheme#BUILT_IN}. */
     public String terminalTheme = "";
@@ -138,8 +150,22 @@ public class Profile {
     /** Mouse button that pastes the clipboard. */
     public PasteButton pasteButton = PasteButton.DEFAULT;
 
-    /** Predefined commands of this profile (global ones are kept in the vault). */
+    /**
+     * Predefined commands of this profile or group. Commands add up: a profile offers its own commands, those of
+     * its groups and the global ones.
+     */
     public List<Command> commands = new ArrayList<>();
+
+    public static final Protocol DEFAULT_PROTOCOL = Protocol.SSH;
+    public static final String DEFAULT_SERIAL_LINE = "COM1";
+    public static final int DEFAULT_SERIAL_SPEED = 9600;
+    public static final int DEFAULT_SERIAL_DATA_BITS = 8;
+    public static final StopBits DEFAULT_STOP_BITS = StopBits.ONE;
+    public static final Parity DEFAULT_PARITY = Parity.NONE;
+    public static final FlowControl DEFAULT_FLOW_CONTROL = FlowControl.XON_XOFF;
+    public static final String DEFAULT_TERMINAL_TYPE = "xterm-256color";
+    public static final String DEFAULT_CHARSET = "UTF-8";
+    public static final int DEFAULT_KEEP_ALIVE = 30;
 
     /** The password to type at sudo prompts. */
     public String effectiveSudoPassword() {

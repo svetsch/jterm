@@ -25,7 +25,8 @@ public final class CommandBuilder {
     private CommandBuilder() {
     }
 
-    public static List<String> build(Profile p, Inputs in) {
+    public static List<String> build(Profile profile, Inputs in) {
+        Profile p = jterm.store.Inheritance.withDefaults(profile);
         List<String> a = new ArrayList<>();
         a.add(in.puttyExe());
         if (notBlank(in.loadSession())) {

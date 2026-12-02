@@ -28,7 +28,8 @@ public final class SessionMapper {
      * @param proxyHost     value for ProxyHost (a jump session name may replace the profile's host)
      * @param proxyPassword plain proxy password, or ""
      */
-    public static Map<String, Object> registryOnlyValues(Profile p, String proxyHost, String proxyPassword) {
+    public static Map<String, Object> registryOnlyValues(Profile profile, String proxyHost, String proxyPassword) {
+        Profile p = jterm.store.Inheritance.withDefaults(profile);
         Map<String, Object> v = new LinkedHashMap<>();
         if (p.protocol.isSsh()) {
             toggle(v, "AuthKI", p.keyboardInteractive);
@@ -70,7 +71,8 @@ public final class SessionMapper {
      * Every explicit setting of the profile, so that the saved session works on its own (used for jump hosts and
      * for exporting a profile as a PuTTY saved session). Passwords for login are never written.
      */
-    public static Map<String, Object> fullValues(Profile p, String proxyHost, String proxyPassword) {
+    public static Map<String, Object> fullValues(Profile profile, String proxyHost, String proxyPassword) {
+        Profile p = jterm.store.Inheritance.withDefaults(profile);
         Map<String, Object> v = new LinkedHashMap<>();
         v.put("Protocol", p.protocol.registryName);
         if (p.protocol == Protocol.SERIAL) {
@@ -143,7 +145,6 @@ public final class SessionMapper {
     public static Profile fromSession(String sessionName, Map<String, Object> v) {
         Profile p = new Profile();
         p.name = sessionName;
-        p.group = "Imported";
         p.baseSession = sessionName;
         p.protocol = Protocol.fromRegistry(str(v, "Protocol", "ssh"));
         p.host = str(v, "HostName", "");

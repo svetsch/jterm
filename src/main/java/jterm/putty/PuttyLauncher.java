@@ -54,6 +54,7 @@ public class PuttyLauncher {
 
     /** Command line as it would be launched; secrets are replaced by placeholders, nothing is written. */
     public List<String> preview(Profile p, String plainPassword) {
+        p = jterm.store.Inheritance.withDefaults(p);
         String exe = PuttyLocator.findPutty(settings.puttyPath).map(Path::toString).orElse("putty.exe");
         String load = needsGeneratedSession(p) ? generatedSessionName(p) : blankToNull(p.baseSession);
         boolean pw = p.protocol.isSsh() && notBlank(plainPassword);
@@ -80,6 +81,7 @@ public class PuttyLauncher {
     // ---- Launch ----------------------------------------------------------------------------------------------
 
     public Process launch(Profile p) throws IOException {
+        p = jterm.store.Inheritance.withDefaults(p);
         Path exe = PuttyLocator.findPutty(settings.puttyPath)
                 .orElseThrow(() -> new IOException("putty.exe not found. Set its location in Settings."));
 
@@ -121,6 +123,7 @@ public class PuttyLauncher {
      * @return the saved session's name
      */
     public String exportAsSession(Profile p, String sessionName) {
+        p = jterm.store.Inheritance.withDefaults(p);
         Map<String, Object> values = baseValues(p);
         values.putAll(SessionMapper.fullValues(p, proxyHost(p, new HashSet<>(Set.of(p.id))),
                 nz(p.proxyPassword)));

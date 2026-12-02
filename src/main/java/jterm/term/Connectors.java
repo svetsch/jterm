@@ -22,8 +22,9 @@ public final class Connectors {
         };
     }
 
-    public static Connector create(Profile p, FxPrompts prompts, Path knownHosts,
+    public static Connector create(Profile profile, FxPrompts prompts, Path knownHosts,
                                    Function<String, Profile> profileLookup) {
+        Profile p = jterm.store.Inheritance.withDefaults(profile);
         return switch (p.protocol) {
             case SSH -> new SshConnector(p, prompts, knownHosts, profileLookup);
             case TELNET -> new SocketConnectors.Telnet(p, prompts);
@@ -39,7 +40,8 @@ public final class Connectors {
      * Fills the profile's blank fields from its base PuTTY saved session (host, port, user, key, proxy), so that
      * imported profiles work in the built-in terminal too.
      */
-    public static Profile withBaseSession(Profile p, SessionStore sessions) {
+    public static Profile withBaseSession(Profile profile, SessionStore sessions) {
+        Profile p = jterm.store.Inheritance.withDefaults(profile);
         if (p.baseSession == null || p.baseSession.isBlank() || !sessions.isAvailable()
                 || !sessions.exists(p.baseSession)) {
             return p;

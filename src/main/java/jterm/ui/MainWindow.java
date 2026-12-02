@@ -1,6 +1,8 @@
 package jterm.ui;
 
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
+import javafx.beans.binding.BooleanBinding;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
@@ -23,10 +25,14 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.DataFormat;
+import javafx.scene.input.Dragboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.MouseButton;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -43,6 +49,7 @@ import jterm.putty.SessionMapper;
 import jterm.putty.SessionStore;
 import jterm.store.AppPaths;
 import jterm.store.AppSettings;
+import jterm.store.Inheritance;
 import jterm.store.Json;
 import jterm.store.ProfileStore;
 import jterm.term.Connectors;
@@ -53,13 +60,25 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.stream.Collectors;
 
-/** Main window: profile tree on the left; profile editor and terminal tabs on the right. */
+/**
+ * Main window: the tree of groups and profiles on the left; the profile (or group) editor and the terminal tabs
+ * on the right.
+ */
 public class MainWindow {
+
+    /** A group in the tree (groups are stored as {@link Profile} objects holding their settings). */
+    private record GroupNode(Profile group) {
+        @Override
+        public String toString() {
+            return group.name;
+        }
+    }
+
+    private static final DataFormat DRAGGED_ID = new DataFormat("application/x-jterm-tree-node");
 
     private final Stage stage;
     private final ProfileStore store;
@@ -78,9 +97,14 @@ public class MainWindow {
     private final Label status = new Label();
     private final Button saveButton = new Button("Save");
     private final Button revertButton = new Button("Revert");
+    private final Button headerOpenTab = new Button("Open in tab");
+    private final Button headerOpenPutty = new Button("Open in PuTTY");
+    private final VBox previewBox = new VBox(4);
     private final List<TerminalTab> terminals = new ArrayList<>();
 
+    /** The profile or group shown in the editor (the stored object). */
     private Profile current;
+    private boolean currentIsGroup;
     private boolean selecting;
     private final Set<String> collapsedGroups = new HashSet<>();
     private SplitPane split;
@@ -90,8 +114,9 @@ public class MainWindow {
         this.store = store;
         this.settings = settings;
         this.sessions = sessions;
-        this.launcher = new PuttyLauncher(sessions, settings, id -> store.find(id).orElse(null));
-        this.editor = new ProfileEditor(() -> stage, settings);
+        this.launcher = new PuttyLauncher(sessions, settings, store::resolved);
+        this.editor = new ProfileEditor(() -> stage, settings, store);
+        editor.onManageUsers(this::manageUsers);
     }
 
     public void show() {
@@ -111,7 +136,7 @@ public class MainWindow {
         });
         tree.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ENTER && selectedProfile() != null) open(selectedProfile(), null);
-            if (e.getCode() == KeyCode.DELETE && selectedProfile() != null) deleteProfile();
+            if (e.getCode() == KeyCode.DELETE && tree.getSelectionModel().getSelectedItem() != null) deleteSelected();
         });
         tree.setContextMenu(treeMenu());
         VBox left = new VBox(6, search, tree);
@@ -138,12 +163,13 @@ public class MainWindow {
         editor.onChange(this::onEditorChange);
         saveButton.setOnAction(e -> save());
         revertButton.setOnAction(e -> {
-            if (current != null) loadEditor(current);
+            if (current != null) loadEditor(current, currentIsGroup);
         });
 
         Scene scene = new Scene(root, settings.windowWidth, settings.windowHeight);
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN), this::save);
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.N, KeyCombination.SHORTCUT_DOWN), this::newProfile);
+        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.G, KeyCombination.SHORTCUT_DOWN), this::newGroup);
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F, KeyCombination.SHORTCUT_DOWN), search::requestFocus);
         stage.setTitle("jterm " + jterm.BuildInfo.version());
         for (int size : new int[]{16, 32, 64, 256}) {
@@ -156,7 +182,7 @@ public class MainWindow {
         refreshTree();
         List<Profile> all = store.all();
         if (!all.isEmpty()) {
-            selectProfile(all.stream().max((a, b) -> Long.compare(a.lastUsed, b.lastUsed)).orElse(all.get(0)).id);
+            select(all.stream().max((a, b) -> Long.compare(a.lastUsed, b.lastUsed)).orElse(all.get(0)).id);
         } else {
             showEditor(false);
         }
@@ -175,6 +201,7 @@ public class MainWindow {
         Menu file = new Menu("_File");
         file.getItems().addAll(
                 item("New profile", "Ctrl+N", this::newProfile),
+                item("New group", "Ctrl+G", this::newGroup),
                 item("Import PuTTY sessions...", null, this::importSessions),
                 new SeparatorMenuItem(),
                 item("Save", "Ctrl+S", this::save),
@@ -188,11 +215,12 @@ public class MainWindow {
                 item("Open in PuTTY", null, () -> open(selectedProfile(), Profile.RunMode.PUTTY)),
                 new SeparatorMenuItem(),
                 item("Duplicate", null, this::duplicateProfile),
-                item("Delete", null, this::deleteProfile),
+                item("Delete", null, this::deleteSelected),
                 new SeparatorMenuItem(),
                 item("Export as PuTTY saved session...", null, this::exportProfile));
         Menu tools = new Menu("_Tools");
         tools.getItems().addAll(
+                item("Users...", null, this::manageUsers),
                 item("Global commands...", null, this::editGlobalCommands),
                 new SeparatorMenuItem(),
                 item("PuTTY configuration", null, () -> tool("putty.exe")),
@@ -208,11 +236,15 @@ public class MainWindow {
 
     private ToolBar toolBar() {
         Button newB = new Button("New");
+        newB.setTooltip(new Tooltip("New profile in the selected group (Ctrl+N)"));
         newB.setOnAction(e -> newProfile());
+        Button newG = new Button("New group");
+        newG.setTooltip(new Tooltip("New group in the selected group (Ctrl+G)"));
+        newG.setOnAction(e -> newGroup());
         Button dup = new Button("Duplicate");
         dup.setOnAction(e -> duplicateProfile());
         Button del = new Button("Delete");
-        del.setOnAction(e -> deleteProfile());
+        del.setOnAction(e -> deleteSelected());
         Button openTab = new Button("Open in tab");
         openTab.getStyleClass().add("accent");
         openTab.setTooltip(new Tooltip("Connect in a jterm terminal tab (no PuTTY needed)"));
@@ -221,10 +253,11 @@ public class MainWindow {
         openPutty.setOnAction(e -> open(selectedProfile(), Profile.RunMode.PUTTY));
         Button importB = new Button("Import PuTTY sessions");
         importB.setOnAction(e -> importSessions());
-        for (Button b : List.of(dup, del, openTab, openPutty)) {
-            b.disableProperty().bind(tree.getSelectionModel().selectedItemProperty().isNull());
-        }
-        return new ToolBar(newB, dup, del, new javafx.scene.control.Separator(), openTab, openPutty,
+        BooleanBinding noProfile = Bindings.createBooleanBinding(() -> selectedProfile() == null,
+                tree.getSelectionModel().selectedItemProperty());
+        for (Button b : List.of(dup, openTab, openPutty)) b.disableProperty().bind(noProfile);
+        del.disableProperty().bind(tree.getSelectionModel().selectedItemProperty().isNull());
+        return new ToolBar(newB, newG, dup, del, new javafx.scene.control.Separator(), openTab, openPutty,
                 new javafx.scene.control.Separator(), importB);
     }
 
@@ -232,12 +265,10 @@ public class MainWindow {
         editorTitle.getStyleClass().add("editor-title");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        Button openTab = new Button("Open in tab");
-        openTab.getStyleClass().add("accent");
-        openTab.setOnAction(e -> open(current, Profile.RunMode.TERMINAL));
-        Button openPutty = new Button("Open in PuTTY");
-        openPutty.setOnAction(e -> open(current, Profile.RunMode.PUTTY));
-        HBox header = new HBox(8, editorTitle, spacer, revertButton, saveButton, openTab, openPutty);
+        headerOpenTab.getStyleClass().add("accent");
+        headerOpenTab.setOnAction(e -> open(current, Profile.RunMode.TERMINAL));
+        headerOpenPutty.setOnAction(e -> open(current, Profile.RunMode.PUTTY));
+        HBox header = new HBox(8, editorTitle, spacer, revertButton, saveButton, headerOpenTab, headerOpenPutty);
         header.getStyleClass().add("editor-header");
 
         preview.setEditable(false);
@@ -248,13 +279,14 @@ public class MainWindow {
         previewNote.setWrapText(true);
         Label previewLabel = new Label("PuTTY command line");
         previewLabel.getStyleClass().add("section-header");
-        VBox bottom = new VBox(4, previewLabel, preview, previewNote);
-        bottom.setPadding(new Insets(6, 10, 8, 10));
+        previewBox.getChildren().setAll(previewLabel, preview, previewNote);
+        previewBox.setPadding(new Insets(6, 10, 8, 10));
+        previewBox.managedProperty().bind(previewBox.visibleProperty());
 
         BorderPane pane = new BorderPane();
         pane.setTop(header);
         pane.setCenter(editor.node());
-        pane.setBottom(bottom);
+        pane.setBottom(previewBox);
         return pane;
     }
 
@@ -264,8 +296,9 @@ public class MainWindow {
                 item("Open in PuTTY", null, () -> open(selectedProfile(), Profile.RunMode.PUTTY)),
                 new SeparatorMenuItem(),
                 item("New profile", null, this::newProfile),
+                item("New group", null, this::newGroup),
                 item("Duplicate", null, this::duplicateProfile),
-                item("Delete", null, this::deleteProfile),
+                item("Delete", null, this::deleteSelected),
                 new SeparatorMenuItem(),
                 item("Export as PuTTY saved session...", null, this::exportProfile));
     }
@@ -283,28 +316,8 @@ public class MainWindow {
     private void refreshTree() {
         String selectedId = current == null ? null : current.id;
         String q = search.getText() == null ? "" : search.getText().trim().toLowerCase(Locale.ROOT);
-        Map<String, List<Profile>> byGroup = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        for (Profile p : store.all()) {
-            if (!q.isEmpty() && !matches(p, q)) continue;
-            byGroup.computeIfAbsent(p.group == null ? "" : p.group, k -> new ArrayList<>()).add(p);
-        }
         TreeItem<Object> root = new TreeItem<>("root");
-        List<Profile> ungrouped = byGroup.remove("");
-        for (Map.Entry<String, List<Profile>> e : byGroup.entrySet()) {
-            TreeItem<Object> g = new TreeItem<>(e.getKey());
-            g.setExpanded(!q.isEmpty() || !collapsedGroups.contains(e.getKey()));
-            g.expandedProperty().addListener((o, a, b) -> {
-                if (b) collapsedGroups.remove(e.getKey());
-                else collapsedGroups.add(e.getKey());
-            });
-            e.getValue().stream().sorted((a, b) -> a.name.compareToIgnoreCase(b.name))
-                    .forEach(p -> g.getChildren().add(new TreeItem<>(p)));
-            root.getChildren().add(g);
-        }
-        if (ungrouped != null) {
-            ungrouped.stream().sorted((a, b) -> a.name.compareToIgnoreCase(b.name))
-                    .forEach(p -> root.getChildren().add(new TreeItem<>(p)));
-        }
+        root.getChildren().setAll(children(null, q, new HashSet<>()));
         selecting = true;
         try {
             tree.setRoot(root);
@@ -314,18 +327,50 @@ public class MainWindow {
         }
     }
 
-    private static boolean matches(Profile p, String q) {
-        return (p.name + " " + p.host + " " + p.username + " " + p.group + " " + p.baseSession + " " + p.notes)
-                .toLowerCase(Locale.ROOT).contains(q);
+    /** Tree items of a group's sub-groups then profiles, filtered by the search text. */
+    private List<TreeItem<Object>> children(String groupId, String q, Set<String> seen) {
+        List<TreeItem<Object>> items = new ArrayList<>();
+        store.groups().stream().filter(g -> java.util.Objects.equals(g.groupId, groupId) && seen.add(g.id))
+                .sorted((a, b) -> a.name.compareToIgnoreCase(b.name))
+                .forEach(g -> {
+                    List<TreeItem<Object>> sub = children(g.id, q, seen);
+                    if (!q.isEmpty() && sub.isEmpty() && !g.name.toLowerCase(Locale.ROOT).contains(q)) return;
+                    TreeItem<Object> item = new TreeItem<>(new GroupNode(g));
+                    item.getChildren().setAll(sub);
+                    item.setExpanded(!q.isEmpty() || !collapsedGroups.contains(g.id));
+                    item.expandedProperty().addListener((o, a, b) -> {
+                        if (b) collapsedGroups.remove(g.id);
+                        else collapsedGroups.add(g.id);
+                    });
+                    items.add(item);
+                });
+        store.all().stream().filter(p -> java.util.Objects.equals(p.groupId, groupId) || (groupId == null
+                        && !store.isGroup(p.groupId)))
+                .filter(p -> q.isEmpty() || matches(p, q))
+                .sorted((a, b) -> a.name.compareToIgnoreCase(b.name))
+                .forEach(p -> items.add(new TreeItem<>(p)));
+        return items;
     }
 
-    private java.util.Optional<TreeItem<Object>> findItem(TreeItem<Object> node, String id) {
-        if (node.getValue() instanceof Profile p && p.id.equals(id)) return java.util.Optional.of(node);
+    private boolean matches(Profile p, String q) {
+        Profile r = store.resolve(p);
+        return (r.name + " " + r.host + " " + r.username + " " + store.groupPath(p.groupId) + " " + r.baseSession
+                + " " + r.notes).toLowerCase(Locale.ROOT).contains(q);
+    }
+
+    private Optional<TreeItem<Object>> findItem(TreeItem<Object> node, String id) {
+        if (id.equals(idOf(node.getValue()))) return Optional.of(node);
         for (TreeItem<Object> c : node.getChildren()) {
             var r = findItem(c, id);
             if (r.isPresent()) return r;
         }
-        return java.util.Optional.empty();
+        return Optional.empty();
+    }
+
+    private static String idOf(Object treeValue) {
+        if (treeValue instanceof Profile p) return p.id;
+        if (treeValue instanceof GroupNode g) return g.group().id;
+        return null;
     }
 
     private Profile selectedProfile() {
@@ -333,7 +378,19 @@ public class MainWindow {
         return i != null && i.getValue() instanceof Profile p ? p : null;
     }
 
-    private void selectProfile(String id) {
+    private Profile selectedGroup() {
+        TreeItem<Object> i = tree.getSelectionModel().getSelectedItem();
+        return i != null && i.getValue() instanceof GroupNode g ? g.group() : null;
+    }
+
+    /** The group new items go into: the selected group, or the selected profile's group. */
+    private String targetGroupId() {
+        if (selectedGroup() != null) return selectedGroup().id;
+        if (selectedProfile() != null && store.isGroup(selectedProfile().groupId)) return selectedProfile().groupId;
+        return null;
+    }
+
+    private void select(String id) {
         if (tree.getRoot() == null) return;
         findItem(tree.getRoot(), id).ifPresent(i -> {
             tree.getSelectionModel().select(i);
@@ -342,8 +399,9 @@ public class MainWindow {
     }
 
     private void onTreeSelection(TreeItem<Object> previous, TreeItem<Object> next) {
-        if (selecting) return;
-        Profile p = next != null && next.getValue() instanceof Profile pr ? pr : null;
+        if (selecting || next == null) return;
+        Object v = next.getValue();
+        Profile p = v instanceof Profile pr ? pr : v instanceof GroupNode g ? g.group() : null;
         if (p == null || (current != null && p.id.equals(current.id))) return;
         if (!confirmLeave()) {
             selecting = true;
@@ -353,7 +411,7 @@ public class MainWindow {
             });
             return;
         }
-        loadEditor(p);
+        loadEditor(p, v instanceof GroupNode);
         workspace.getSelectionModel().select(editorTab);
     }
 
@@ -366,6 +424,38 @@ public class MainWindow {
     }
 
     private class ProfileTreeCell extends TreeCell<Object> {
+
+        ProfileTreeCell() {
+            setOnDragDetected(e -> {
+                String id = idOf(getItem());
+                if (id == null) return;
+                Dragboard db = startDragAndDrop(TransferMode.MOVE);
+                ClipboardContent c = new ClipboardContent();
+                c.put(DRAGGED_ID, id);
+                db.setContent(c);
+                e.consume();
+            });
+            setOnDragOver(e -> {
+                if (e.getDragboard().getContent(DRAGGED_ID) instanceof String id && canMove(id, dropGroupId())) {
+                    e.acceptTransferModes(TransferMode.MOVE);
+                }
+                e.consume();
+            });
+            setOnDragDropped(e -> {
+                boolean done = e.getDragboard().getContent(DRAGGED_ID) instanceof String id && move(id, dropGroupId());
+                e.setDropCompleted(done);
+                e.consume();
+            });
+        }
+
+        /** Dropping on a group moves into it; on a profile, next to it; on empty space, to the top level. */
+        private String dropGroupId() {
+            Object item = isEmpty() ? null : getItem();
+            if (item instanceof GroupNode g) return g.group().id;
+            if (item instanceof Profile p && store.isGroup(p.groupId)) return p.groupId;
+            return null;
+        }
+
         @Override
         protected void updateItem(Object item, boolean empty) {
             super.updateItem(item, empty);
@@ -374,7 +464,8 @@ public class MainWindow {
                 setText(null);
                 setGraphic(null);
                 setTooltip(null);
-            } else if (item instanceof Profile p) {
+            } else if (item instanceof Profile stored) {
+                Profile p = store.resolve(stored);
                 getStyleClass().add("profile-cell");
                 Label name = new Label(p.name);
                 String target = p.protocol == Profile.Protocol.SERIAL ? p.serialLine
@@ -387,8 +478,20 @@ public class MainWindow {
                 setText(null);
                 setGraphic(box);
                 setTooltip(new Tooltip(TerminalTab.describe(p) + (p.notes.isBlank() ? "" : "\n\n" + p.notes)));
-            } else {
+            } else if (item instanceof GroupNode node) {
+                Profile g = node.group();
                 getStyleClass().add("group-cell");
+                List<String> set = Inheritance.optionNames().stream().filter(o -> Inheritance.isSet(g, o)).toList();
+                Label name = new Label(g.name);
+                Label detail = new Label(set.isEmpty() ? "" : set.size() + " setting" + (set.size() == 1 ? "" : "s"));
+                detail.getStyleClass().add("tree-detail");
+                setText(null);
+                setGraphic(new HBox(6, name, detail));
+                setTooltip(new Tooltip("Group " + store.groupPath(g.id)
+                        + (set.isEmpty() ? "\nNo settings: profiles inside use their own options."
+                        : "\nSettings inherited by the profiles inside: " + String.join(", ", set))
+                        + (g.notes == null || g.notes.isBlank() ? "" : "\n\n" + g.notes)));
+            } else {
                 setText(item.toString());
                 setGraphic(null);
                 setTooltip(null);
@@ -396,13 +499,44 @@ public class MainWindow {
         }
     }
 
+    private boolean canMove(String id, String targetGroupId) {
+        Profile p = store.find(id).orElse(null);
+        if (p != null) return !java.util.Objects.equals(p.groupId, targetGroupId);
+        Profile g = store.findGroup(id).orElse(null);
+        if (g == null || java.util.Objects.equals(g.groupId, targetGroupId)) return false;
+        return targetGroupId == null || (!targetGroupId.equals(id) && !store.descendantGroupIds(id).contains(targetGroupId));
+    }
+
+    /** Moves a profile or group into another group (null = top level). */
+    private boolean move(String id, String targetGroupId) {
+        if (!canMove(id, targetGroupId) || !confirmLeave()) return false;
+        Profile p = store.find(id).orElse(null);
+        boolean isGroup = p == null;
+        if (isGroup) p = store.findGroup(id).orElse(null);
+        if (p == null) return false;
+        p.groupId = targetGroupId;
+        if (isGroup) store.putGroup(p);
+        persist();
+        String shown = current == null ? null : current.id;
+        current = null;
+        refreshTree();
+        if (shown != null) select(shown);
+        setStatus("Moved \"" + p.name + "\" to " + (targetGroupId == null ? "the top level" : store.groupPath(targetGroupId)));
+        return true;
+    }
+
     // ================================================================================================================
     // Editor
 
-    private void loadEditor(Profile p) {
+    private void loadEditor(Profile p, boolean group) {
         current = p;
-        editor.load(p);
-        editor.setAvailableProfiles(store.all(), store.groups(), sessionNames());
+        currentIsGroup = group;
+        editor.setPuttySessions(sessionNames());
+        editor.load(p, group);
+        previewBox.setVisible(!group);
+        headerOpenTab.setDisable(group);
+        headerOpenPutty.setDisable(group);
+        editorTab.setText(group ? "Group" : "Profile");
         showEditor(true);
         onEditorChange();
     }
@@ -427,14 +561,17 @@ public class MainWindow {
     private void onEditorChange() {
         if (current == null) return;
         boolean dirty = editor.isDirty();
-        editorTitle.setText(current.name + (dirty ? "  •  modified" : ""));
-        editorTab.setText(dirty ? "Profile *" : "Profile");
+        Profile p = editor.read();
+        String title = currentIsGroup ? "Group: " + pathOf(p) : p.name;
+        editorTitle.setText(title + (dirty ? "  •  modified" : ""));
+        editorTab.setText((currentIsGroup ? "Group" : "Profile") + (dirty ? " *" : ""));
         saveButton.setDisable(!dirty);
         revertButton.setDisable(!dirty);
-        Profile p = editor.read();
+        if (currentIsGroup) return;
         try {
-            preview.setText(CommandBuilder.toDisplayString(launcher.preview(p, p.password)));
-            List<String> generated = launcher.generatedSessionsFor(p);
+            Profile r = store.resolve(p);
+            preview.setText(CommandBuilder.toDisplayString(launcher.preview(r, r.password)));
+            List<String> generated = launcher.generatedSessionsFor(r);
             previewNote.setText(generated.isEmpty() ? ""
                     : "PuTTY mode also writes the saved session(s) " + String.join(", ", generated)
                     + " (settings PuTTY only reads from saved sessions). The password is passed through a "
@@ -444,20 +581,26 @@ public class MainWindow {
         }
     }
 
+    private String pathOf(Profile group) {
+        String parent = store.groupPath(group.groupId);
+        return parent.isEmpty() ? group.name : parent + " / " + group.name;
+    }
+
     /** @return true when saved (or nothing to save) */
     private boolean save() {
         if (current == null) return true;
         List<String> errors = editor.validate();
         if (!errors.isEmpty()) {
-            Dialogs.message(stage, Alert.AlertType.WARNING, "Cannot save the profile", String.join("\n", errors));
+            Dialogs.message(stage, Alert.AlertType.WARNING,
+                    currentIsGroup ? "Cannot save the group" : "Cannot save the profile", String.join("\n", errors));
             return false;
         }
         Profile edited = editor.read();
-        store.put(edited);
+        if (currentIsGroup) store.putGroup(edited);
+        else store.put(edited);
         if (!persist()) return false;
         current = edited;
-        editor.load(edited);
-        editor.setAvailableProfiles(store.all(), store.groups(), sessionNames());
+        editor.load(edited, currentIsGroup);
         refreshTree();
         onEditorChange();
         setStatus("Saved \"" + edited.name + "\"");
@@ -480,16 +623,30 @@ public class MainWindow {
     private void newProfile() {
         if (!confirmLeave()) return;
         Profile p = new Profile();
-        Profile sel = selectedProfile();
-        TreeItem<Object> item = tree.getSelectionModel().getSelectedItem();
-        if (sel != null) p.group = sel.group;
-        else if (item != null && item.getValue() instanceof String g) p.group = g;
+        p.groupId = targetGroupId();
         p.name = uniqueName("New profile");
         store.put(p);
         persist();
         current = null;
         refreshTree();
-        selectProfile(p.id);
+        select(p.id);
+        workspace.getSelectionModel().select(editorTab);
+        editor.focusName();
+    }
+
+    private void newGroup() {
+        if (!confirmLeave()) return;
+        String parent = targetGroupId();
+        Set<String> siblings = store.groups().stream().filter(g -> java.util.Objects.equals(g.groupId, parent))
+                .map(g -> g.name.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+        String name = "New group";
+        for (int i = 2; siblings.contains(name.toLowerCase(Locale.ROOT)); i++) name = "New group " + i;
+        Profile g = ProfileStore.newGroup(name, parent);
+        store.putGroup(g);
+        persist();
+        current = null;
+        refreshTree();
+        select(g.id);
         workspace.getSelectionModel().select(editorTab);
         editor.focusName();
     }
@@ -505,52 +662,76 @@ public class MainWindow {
         store.put(copy);
         persist();
         refreshTree();
-        selectProfile(copy.id);
+        select(copy.id);
         editor.focusName();
+    }
+
+    private void deleteSelected() {
+        if (selectedGroup() != null) deleteGroup(selectedGroup());
+        else deleteProfile();
     }
 
     private void deleteProfile() {
         Profile p = selectedProfile();
         if (p == null) return;
-        List<String> users = store.all().stream().filter(o -> p.id.equals(o.jumpProfileId)).map(o -> o.name).toList();
+        List<String> users = store.jumpHostUsers(p.id);
         String extra = users.isEmpty() ? "" : "\n\nIt is the jump host of: " + String.join(", ", users)
-                + ". Those profiles will connect without it.";
+                + ". Those will connect without it.";
         if (!Dialogs.confirm(stage, "Delete \"" + p.name + "\"?", "This cannot be undone." + extra)) return;
-        store.remove(p.id);
-        for (Profile o : store.all()) {
-            if (p.id.equals(o.jumpProfileId)) o.jumpProfileId = null;
-        }
         try {
-            launcher.deleteGeneratedSessions(p);
+            launcher.deleteGeneratedSessions(store.resolve(p));
         } catch (RuntimeException e) {
             // registry not available
         }
+        store.remove(p.id);
+        afterDelete(p.groupId, "Deleted \"" + p.name + "\"");
+    }
+
+    private void deleteGroup(Profile g) {
+        long profiles = store.all().stream().filter(p -> g.id.equals(p.groupId)).count();
+        long groups = store.groups().stream().filter(o -> g.id.equals(o.groupId)).count();
+        String parent = g.groupId == null ? "the top level" : "\"" + store.groupPath(g.groupId) + "\"";
+        String content = profiles + groups == 0 ? "The group is empty."
+                : "Its " + profiles + " profile(s) and " + groups + " sub-group(s) move to " + parent
+                + ". They no longer inherit the settings of this group.";
+        if (!Dialogs.confirm(stage, "Delete the group \"" + g.name + "\"?", content + "\nThis cannot be undone.")) return;
+        store.removeGroup(g.id);
+        afterDelete(g.groupId, "Deleted the group \"" + g.name + "\"");
+    }
+
+    private void afterDelete(String parentGroupId, String message) {
         persist();
         current = null;
         refreshTree();
-        List<Profile> all = store.all();
-        if (all.isEmpty()) showEditor(false);
-        else selectProfile(all.get(0).id);
-        setStatus("Deleted \"" + p.name + "\"");
+        if (parentGroupId != null && store.isGroup(parentGroupId)) {
+            select(parentGroupId);
+        } else if (!store.all().isEmpty()) {
+            select(store.all().get(0).id);
+        } else {
+            showEditor(false);
+        }
+        setStatus(message);
     }
 
     /**
-     * Opens the profile. @param mode TERMINAL, PUTTY, or null for the profile's / application's default
+     * Opens the profile with the options it inherits. @param mode TERMINAL, PUTTY, or null for the profile's /
+     * application's default
      */
     private void open(Profile p, Profile.RunMode mode) {
-        if (p == null) return;
+        if (p == null || (current != null && current.id.equals(p.id) && currentIsGroup)) return;
         if (current != null && current.id.equals(p.id) && editor.isDirty()) {
             if (!save()) return;
             p = current;
         }
-        Profile.RunMode m = mode != null ? mode : p.runMode != Profile.RunMode.DEFAULT ? p.runMode
+        Profile r = store.resolve(p);
+        Profile.RunMode m = mode != null ? mode : r.runMode != Profile.RunMode.DEFAULT ? r.runMode
                 : settings.defaultRunMode == Profile.RunMode.DEFAULT ? Profile.RunMode.TERMINAL : settings.defaultRunMode;
-        if (m == Profile.RunMode.TERMINAL && !Connectors.supports(p.protocol)) {
-            setStatus(p.protocol.label + " needs PuTTY: opening in PuTTY");
+        if (m == Profile.RunMode.TERMINAL && !Connectors.supports(r.protocol)) {
+            setStatus(r.protocol.label + " needs PuTTY: opening in PuTTY");
             m = Profile.RunMode.PUTTY;
         }
         if (m == Profile.RunMode.PUTTY && PuttyLocator.findPutty(settings.puttyPath).isEmpty()
-                && Connectors.supports(p.protocol)) {
+                && Connectors.supports(r.protocol)) {
             setStatus("putty.exe not found: opening in a terminal tab");
             m = Profile.RunMode.TERMINAL;
         }
@@ -558,18 +739,19 @@ public class MainWindow {
         persist();
         if (m == Profile.RunMode.PUTTY) {
             try {
-                launcher.launch(p);
-                setStatus("Started PuTTY for \"" + p.name + "\"");
+                launcher.launch(r);
+                setStatus("Started PuTTY for \"" + r.name + "\"");
             } catch (Exception e) {
-                Dialogs.error(stage, "Cannot start PuTTY for \"" + p.name + "\"", e);
+                Dialogs.error(stage, "Cannot start PuTTY for \"" + r.name + "\"", e);
             }
         } else {
-            openTerminal(p);
+            openTerminal(r);
         }
     }
 
+    /** @param p the resolved profile; reconnections and the Commands menu look it up again by id */
     private void openTerminal(Profile p) {
-        TerminalTab t = new TerminalTab(p, id -> store.find(id).orElse(null),
+        TerminalTab t = new TerminalTab(p, store::resolved,
                 prof -> Connectors.withBaseSession(prof, sessions), store::globalCommands, settings,
                 AppPaths.knownHostsFile(), () -> stage);
         terminals.add(t);
@@ -599,17 +781,25 @@ public class MainWindow {
         Set<String> already = store.all().stream().map(p -> p.baseSession).filter(s -> s != null && !s.isBlank())
                 .collect(Collectors.toSet());
         Dialogs.chooseSessions(stage, names, already).ifPresent(chosen -> {
+            if (chosen.isEmpty()) return;
+            Profile group = store.groups().stream().filter(g -> g.groupId == null && g.name.equalsIgnoreCase("Imported"))
+                    .findFirst().orElseGet(() -> {
+                        Profile g = ProfileStore.newGroup("Imported", null);
+                        store.putGroup(g);
+                        return g;
+                    });
             String lastId = null;
             for (String name : chosen) {
                 Profile p = SessionMapper.fromSession(name, sessions.read(name));
                 p.name = uniqueName(name);
+                p.groupId = group.id;
                 store.put(p);
                 lastId = p.id;
             }
             persist();
             refreshTree();
-            if (lastId != null && confirmLeave()) selectProfile(lastId);
-            setStatus("Imported " + chosen.size() + " PuTTY session(s)");
+            if (lastId != null && confirmLeave()) select(lastId);
+            setStatus("Imported " + chosen.size() + " PuTTY session(s) into the group \"" + group.name + "\"");
         });
     }
 
@@ -619,7 +809,7 @@ public class MainWindow {
         TextInputDialog d = new TextInputDialog(p.name);
         d.initOwner(stage);
         d.setTitle("Export as PuTTY saved session");
-        d.setHeaderText("Write \"" + p.name + "\" as a PuTTY saved session.\n"
+        d.setHeaderText("Write \"" + p.name + "\" (with the settings it inherits) as a PuTTY saved session.\n"
                 + "The login password is not exported (PuTTY never stores it).");
         d.setContentText("Session name:");
         d.showAndWait().map(String::trim).filter(s -> !s.isEmpty()).ifPresent(name -> {
@@ -628,12 +818,26 @@ public class MainWindow {
                 return;
             }
             try {
-                launcher.exportAsSession(p, name);
+                launcher.exportAsSession(store.resolve(p), name);
                 setStatus("Exported to PuTTY session \"" + name + "\"");
-                editor.setAvailableProfiles(store.all(), store.groups(), sessionNames());
+                editor.setPuttySessions(sessionNames());
             } catch (RuntimeException e) {
                 Dialogs.error(stage, "Cannot write the PuTTY session", e);
             }
+        });
+    }
+
+    private void manageUsers() {
+        UsersDialog.edit(stage, store.users(), store::usersOf).ifPresent(list -> {
+            store.setUsers(list);
+            if (!persist()) return;
+            if (current != null && !editor.isDirty()) {
+                loadEditor(current, currentIsGroup);
+            } else {
+                editor.refreshChoices();
+            }
+            refreshTree();
+            setStatus("Saved " + list.size() + " user(s)");
         });
     }
 
