@@ -1,0 +1,74 @@
+# jterm
+
+Connection manager for Windows, built with OpenJFX 21.0.12. Each saved profile opens either:
+
+- **in a jterm terminal tab**, with no PuTTY needed. Supports SSH, Telnet, Rlogin, Raw and Serial.
+- **in a PuTTY window**. Supports every PuTTY 0.84 connection type and option.
+
+## Build and run
+
+Requires JDK 21 and Maven.
+
+```powershell
+mvn javafx:run
+```
+
+```powershell
+mvn package; java -jar target\jterm.jar
+```
+
+## Native executable
+
+```powershell
+mvn -Pnative package
+```
+
+The `native` profile runs `jpackage` from the JDK and produces two outputs:
+
+- `target\dist\jterm\jterm.exe`: a self-contained app folder (about 100 MB). It has its own trimmed Java runtime, so it runs on machines without Java.
+- `target\dist\jterm-1.0.0-windows-x64.zip`: the same folder, zipped for distribution.
+
+To build a Windows installer instead (Start-menu entry, desktop shortcut, per-user install), install the [WiX Toolset](https://wixtoolset.org/) and run:
+
+```powershell
+mvn -Pnative package "-Djpackage.type=msi"
+```
+
+Use `-Djpackage.type=exe` for a `.exe` installer instead. The installer version comes from the `native.version` property in `pom.xml`. The modules in the bundled runtime are listed in `native.modules`.
+
+## Data
+
+| What | Where |
+|---|---|
+| Profiles, passwords, commands | `%APPDATA%\jterm\profiles.vault`: one file encrypted with your **master password** (PBKDF2-SHA256 600k → AES-256-GCM). If you lose the password, the profiles cannot be recovered. |
+| Host keys accepted in terminal tabs | `%APPDATA%\jterm\known_hosts` |
+| Settings | `%APPDATA%\jterm\settings.json` |
+
+To use another data folder, start jterm with `-Djterm.home=<dir>`.
+
+## Profiles
+
+- **Session**: connection type (SSH, bare ssh-connection, Telnet, Rlogin, SUPDUP, Raw, Serial), host, port and user. A *base PuTTY session* can be loaded first, so a profile inherits its colours, fonts and other settings.
+- **Authentication**: password, private key (.ppk/OpenSSH), certificate, Pageant, keyboard-interactive, TIS, GSSAPI/Kerberos (auth, kex, delegation), username changes, bypass auth, no-trivial-auth, auth plugin.
+- **SSH**: protocol version, IPv4/IPv6, compression, connection sharing, pty, `-N`, remote command, agent and X11 forwarding, L/R/D tunnels, logical host name, pinned host keys.
+- **Proxy / jump host**: SOCKS4/5, HTTP, Telnet, Local command, and the three SSH proxy types. The jump host can be *another profile*, which allows multi-hop.
+- **Terminal & commands**: open mode, sudo password, terminal type, charset, keep-alive, and per-profile predefined commands.
+- **Logging & advanced**: session log, pre-connect command, `-restrict-acl`, `-v`, extra arguments.
+
+## Predefined commands and sudo
+
+You can define commands per profile, or globally (**Tools › Global commands**). Send them from a terminal tab's **Commands** menu.
+
+A command marked **Auto password** arms a one-shot watcher: the next password prompt that appears within the timeout gets the profile's sudo password (or its login password) followed by Enter. The prompt pattern is a regex; the default matches `[sudo] password for …:` and `Password:`.
+
+The **sudo** button types `sudo `, lets you finish the command, and answers the prompt automatically. **Send password** types the password on demand.
+
+## PuTTY mode details
+
+- The password reaches PuTTY through a temporary `-pwfile`. The file is deleted after 20 s, and the password never appears on the command line.
+- Some settings can only be given to PuTTY through a saved session: proxy, GSSAPI, keyboard-interactive and jump-host profiles. jterm writes these into PuTTY saved sessions named `jterm - <profile> [id]`. **Tools › Remove generated PuTTY sessions** deletes them.
+- **File › Import PuTTY sessions** creates profiles from your existing saved sessions. **Profile › Export as PuTTY saved session** does the reverse.
+
+## Limits of the built-in terminal
+
+The built-in terminal does not support SUPDUP or bare ssh-connection (these fall back to PuTTY automatically). It also does not support dynamic (`-D`) forwarding, detached certificates, SSH-1, or the Telnet / SSH-exec proxy types. Use PuTTY mode for these.

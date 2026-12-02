@@ -1,0 +1,109 @@
+.root {
+    -fx-font-family: "Segoe UI", system-ui, sans-serif;
+    -fx-font-size: 13px;
+    -accent: #2563eb;
+}
+
+.section-header {
+    -fx-font-weight: bold;
+    -fx-text-fill: #1f2937;
+}
+
+.help-text {
+    -fx-text-fill: #6b7280;
+    -fx-font-size: 11.5px;
+}
+
+.error-text {
+    -fx-text-fill: #b91c1c;
+}
+
+.text-field.error, .combo-box.error {
+    -fx-border-color: #dc2626;
+    -fx-border-radius: 3;
+}
+
+.button.accent {
+    -fx-base: -accent;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
+
+.editor-header {
+    -fx-padding: 8 10 8 12;
+    -fx-alignment: center-left;
+    -fx-background-color: #f8fafc;
+    -fx-border-color: transparent transparent #e5e7eb transparent;
+}
+
+.editor-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+}
+
+.preview {
+    -fx-font-family: "Consolas", monospace;
+    -fx-font-size: 12px;
+}
+
+.status-bar {
+    -fx-padding: 3 8 3 8;
+    -fx-background-color: #f3f4f6;
+    -fx-border-color: #e5e7eb transparent transparent transparent;
+}
+
+.status-bar .label {
+    -fx-text-fill: #374151;
+    -fx-font-size: 12px;
+}
+
+/* Profile tree */
+.tree-cell.group-cell {
+    -fx-font-weight: bold;
+}
+
+.tree-detail {
+    -fx-text-fill: #6b7280;
+    -fx-font-size: 11.5px;
+}
+
+.tree-view:focused .tree-cell:selected .tree-detail {
+    -fx-text-fill: #e5e7eb;
+}
+
+.protocol-badge {
+    -fx-font-size: 9.5px;
+    -fx-font-weight: bold;
+    -fx-padding: 1 4 1 4;
+    -fx-background-radius: 3;
+    -fx-text-fill: white;
+    -fx-background-color: #6b7280;
+}
+
+.protocol-ssh { -fx-background-color: #2563eb; }
+.protocol-telnet { -fx-background-color: #b45309; }
+.protocol-serial { -fx-background-color: #047857; }
+.protocol-raw { -fx-background-color: #7c3aed; }
+.protocol-rlogin { -fx-background-color: #be123c; }
+
+/* Terminal tabs */
+.state-light { -fx-fill: #9ca3af; }
+.state-connecting { -fx-fill: #f59e0b; }
+.state-connected { -fx-fill: #16a34a; }
+.state-failed { -fx-fill: #dc2626; }
+.state-disconnected { -fx-fill: #9ca3af; }
+
+.terminal-message {
+    -fx-font-size: 14px;
+    -fx-text-fill: #4b5563;
+}
+
+.terminal-error {
+    -fx-font-size: 13px;
+    -fx-text-fill: #b91c1c;
+    -fx-max-width: 640px;
+}
+
+.terminal-toolbar {
+    -fx-padding: 3 6 3 6;
+}

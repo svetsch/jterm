@@ -1,0 +1,40 @@
+package jterm.store;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class AppSettings {
+
+    /** Full path to putty.exe; empty = auto-detect. */
+    public String puttyPath = "";
+    /** Seconds before the temporary password / command files given to PuTTY are deleted. */
+    public int tempFileLifetimeSeconds = 20;
+    /** Prefix of the PuTTY saved sessions jterm generates. */
+    public String generatedSessionPrefix = "jterm - ";
+
+    /** Where profiles open when their run mode is "Application default". */
+    public jterm.model.Profile.RunMode defaultRunMode = jterm.model.Profile.RunMode.TERMINAL;
+    public float terminalFontSize = 14;
+    public String terminalFont = "Consolas";
+
+    public double windowWidth = 1280;
+    public double windowHeight = 820;
+    public double dividerPosition = 0.27;
+
+    public static AppSettings load(Path file) {
+        try {
+            if (Files.exists(file)) return Json.MAPPER.readValue(file.toFile(), AppSettings.class);
+        } catch (IOException e) {
+            System.err.println("Cannot read settings, using defaults: " + e.getMessage());
+        }
+        return new AppSettings();
+    }
+
+    public void save(Path file) throws IOException {
+        Json.writeAtomically(file, this);
+    }
+}

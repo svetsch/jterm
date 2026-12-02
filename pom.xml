@@ -1,0 +1,245 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>jterm</groupId>
+    <artifactId>jterm</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <name>jterm - terminal and PuTTY connection manager</name>
+
+    <properties>
+        <maven.compiler.release>21</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <javafx.version>21.0.12</javafx.version>
+        <jackson.version>2.18.2</jackson.version>
+        <jna.version>5.15.0</jna.version>
+        <junit.version>5.11.3</junit.version>
+        <jeditermfx.version>1.1.0</jeditermfx.version>
+        <jsch.version>0.2.25</jsch.version>
+        <commons-net.version>3.13.0</commons-net.version>
+        <jserialcomm.version>2.11.0</jserialcomm.version>
+        <slf4j.version>2.0.16</slf4j.version>
+        <main.class>jterm.Launcher</main.class>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-controls</artifactId>
+            <version>${javafx.version}</version>
+        </dependency>
+        <!-- pinned so the terminal library's older JavaFX does not win dependency mediation -->
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-base</artifactId>
+            <version>${javafx.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-graphics</artifactId>
+            <version>${javafx.version}</version>
+        </dependency>
+        <!-- Built-in terminal (JavaFX port of JetBrains JediTerm) -->
+        <dependency>
+            <groupId>com.techsenger.jeditermfx</groupId>
+            <artifactId>jeditermfx-ui</artifactId>
+            <version>${jeditermfx.version}</version>
+        </dependency>
+        <!-- Built-in SSH client -->
+        <dependency>
+            <groupId>com.github.mwiede</groupId>
+            <artifactId>jsch</artifactId>
+            <version>${jsch.version}</version>
+        </dependency>
+        <!-- Built-in Telnet / Rlogin clients -->
+        <dependency>
+            <groupId>commons-net</groupId>
+            <artifactId>commons-net</artifactId>
+            <version>${commons-net.version}</version>
+        </dependency>
+        <!-- Built-in serial line client -->
+        <dependency>
+            <groupId>com.fazecast</groupId>
+            <artifactId>jSerialComm</artifactId>
+            <version>${jserialcomm.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>${slf4j.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-simple</artifactId>
+            <version>${slf4j.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>net.java.dev.jna</groupId>
+            <artifactId>jna</artifactId>
+            <version>${jna.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>${jackson.version}</version>
+        </dependency>
+        <!-- Windows registry (PuTTY saved sessions) and DPAPI (password encryption) -->
+        <dependency>
+            <groupId>net.java.dev.jna</groupId>
+            <artifactId>jna-platform</artifactId>
+            <version>${jna.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.2</version>
+            </plugin>
+            <plugin>
+                <groupId>org.openjfx</groupId>
+                <artifactId>javafx-maven-plugin</artifactId>
+                <version>0.0.8</version>
+                <configuration>
+                    <mainClass>${main.class}</mainClass>
+                </configuration>
+            </plugin>
+            <!-- Self-contained runnable jar: java -jar target/jterm.jar -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.6.0</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals><goal>shade</goal></goals>
+                        <configuration>
+                            <finalName>jterm</finalName>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>module-info.class</exclude>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                        <exclude>META-INF/MANIFEST.MF</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>${main.class}</mainClass>
+                                </transformer>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                            </transformers>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <!--
+            Native Windows executable: mvn -Pnative package
+            Builds target/dist/jterm/jterm.exe with its own trimmed Java runtime (no Java install needed) and
+            target/dist/jterm-<version>-windows-x64.zip of that folder.
+            Installer instead: mvn -Pnative package -Djpackage.type=msi   (or exe; both need WiX Toolset on PATH)
+        -->
+        <profile>
+            <id>native</id>
+            <properties>
+                <jpackage.type>app-image</jpackage.type>
+                <!-- numeric version required by Windows installers -->
+                <native.version>1.0.0</native.version>
+                <native.vendor>jterm</native.vendor>
+                <!--
+                    JDK modules of the bundled runtime: from `jdeps \-\-print-module-deps` on target/jterm.jar, plus modules
+                    jdeps cannot see (loaded by service/reflection): EC crypto for SSH key exchange (jdk.crypto.ec),
+                    Kerberos for GSSAPI (jdk.security.jgss, java.naming), Windows crypto, extra charsets.
+                -->
+                <native.modules>java.base,java.desktop,java.logging,java.naming,java.security.jgss,java.sql,jdk.charsets,jdk.crypto.ec,jdk.crypto.mscapi,jdk.jfr,jdk.net,jdk.security.jgss,jdk.unsupported,jdk.zipfs</native.modules>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <version>3.1.0</version>
+                        <executions>
+                            <execution>
+                                <id>jpackage</id>
+                                <!-- runs after the shade plugin, which is bound to the same phase -->
+                                <phase>package</phase>
+                                <goals><goal>run</goal></goals>
+                                <configuration>
+                                    <target xmlns:if="ant:if" xmlns:unless="ant:unless">
+                                        <property name="dist" value="${project.build.directory}/dist"/>
+                                        <property name="input" value="${project.build.directory}/jpackage-input"/>
+                                        <condition property="installer">
+                                            <not><equals arg1="${jpackage.type}" arg2="app-image"/></not>
+                                        </condition>
+
+                                        <delete dir="${dist}" quiet="true"/>
+                                        <delete dir="${input}" quiet="true"/>
+                                        <mkdir dir="${input}"/>
+                                        <copy file="${project.build.directory}/jterm.jar" todir="${input}"/>
+
+                                        <echo message="jpackage --type ${jpackage.type} (bundled runtime: ${native.modules})"/>
+                                        <exec executable="${java.home}/bin/jpackage.exe" failonerror="true">
+                                            <arg value="--type"/><arg value="${jpackage.type}"/>
+                                            <arg value="--name"/><arg value="jterm"/>
+                                            <arg value="--app-version"/><arg value="${native.version}"/>
+                                            <arg value="--vendor"/><arg value="${native.vendor}"/>
+                                            <arg value="--description"/><arg value="Terminal and PuTTY connection manager"/>
+                                            <arg value="--copyright"/><arg value="jterm"/>
+                                            <arg value="--icon"/><arg value="${project.basedir}/src/packaging/windows/jterm.ico"/>
+                                            <arg value="--input"/><arg value="${input}"/>
+                                            <arg value="--main-jar"/><arg value="jterm.jar"/>
+                                            <arg value="--main-class"/><arg value="${main.class}"/>
+                                            <arg value="--dest"/><arg value="${dist}"/>
+                                            <arg value="--add-modules"/><arg value="${native.modules}"/>
+                                            <arg value="--jlink-options"/>
+                                            <arg value="--strip-debug --no-man-pages --no-header-files --strip-native-commands"/>
+                                            <arg value="--java-options"/><arg value="-Dorg.slf4j.simpleLogger.defaultLogLevel=warn"/>
+                                            <arg value="--java-options"/><arg value="-Dfile.encoding=UTF-8"/>
+                                            <!-- installer only (.msi / .exe) -->
+                                            <arg value="--win-menu" if:set="installer"/>
+                                            <arg value="--win-menu-group" if:set="installer"/><arg value="jterm" if:set="installer"/>
+                                            <arg value="--win-shortcut" if:set="installer"/>
+                                            <arg value="--win-dir-chooser" if:set="installer"/>
+                                            <arg value="--win-per-user-install" if:set="installer"/>
+                                            <arg value="--win-upgrade-uuid" if:set="installer"/>
+                                            <arg value="6b1f0d2e-7c3a-4e59-9d84-2a5f1c7e3b90" if:set="installer"/>
+                                        </exec>
+
+                                        <zip unless:set="installer" basedir="${dist}" includes="jterm/**"
+                                             destfile="${dist}/jterm-${native.version}-windows-x64.zip"/>
+                                        <echo unless:set="installer" message="Executable: ${dist}/jterm/jterm.exe"/>
+                                    </target>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>
