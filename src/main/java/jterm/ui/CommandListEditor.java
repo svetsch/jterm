@@ -33,6 +33,7 @@ public class CommandListEditor {
     private final TextArea text = new TextArea();
     private final CheckBox appendEnter = new CheckBox("Press Enter after the command");
     private final CheckBox autoPassword = new CheckBox("Type the sudo password at the next password prompt");
+    private final CheckBox showAsButton = new CheckBox("Show as a button in the terminal toolbar");
     private final TextField promptPattern = new TextField();
     private final Spinner<Integer> timeout = new Spinner<>(1, 600, 20);
     private final Label error = new Label();
@@ -48,7 +49,10 @@ public class CommandListEditor {
         TableColumn<Command, String> cAuto = new TableColumn<>("Auto password");
         cAuto.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().autoPassword ? "yes" : ""));
         cAuto.setPrefWidth(110);
-        table.getColumns().addAll(List.of(cName, cText, cAuto));
+        TableColumn<Command, String> cButton = new TableColumn<>("Button");
+        cButton.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().showAsButton ? "yes" : ""));
+        cButton.setPrefWidth(70);
+        table.getColumns().addAll(List.of(cName, cText, cAuto, cButton));
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         table.setPrefHeight(170);
         table.setPlaceholder(new Label("No commands"));
@@ -56,7 +60,7 @@ public class CommandListEditor {
 
         text.setPrefRowCount(3);
         text.setPromptText("e.g. sudo systemctl restart nginx   ({user}, {host}, {port} are replaced)");
-        name.setPromptText("menu label");
+        name.setPromptText("menu and button label");
         promptPattern.setPromptText("regular expression matched against the end of the output");
         timeout.setEditable(true);
         error.getStyleClass().add("error-text");
@@ -78,8 +82,10 @@ public class CommandListEditor {
         down.setOnAction(e -> move(1));
         Button sudo = new Button("Add sudo template");
         sudo.setOnAction(e -> {
-            Command c = new Command("sudo ...", "sudo ", true);
+            Command c = new Command("sudo", "sudo ", true);
             c.appendEnter = false;
+            c.showAsButton = true;
+            c.promptTimeoutSeconds = 120; // time to finish typing the command
             items.add(c);
             table.getSelectionModel().select(c);
             fire();
@@ -93,6 +99,7 @@ public class CommandListEditor {
         f.row("Name", name);
         f.row("Command", text);
         f.row("", appendEnter);
+        f.row("", showAsButton);
         f.row("", autoPassword);
         f.row("Password prompt", promptPattern);
         f.row("Prompt timeout (s)", timeout);
@@ -125,6 +132,7 @@ public class CommandListEditor {
         text.setText(v.text);
         appendEnter.setSelected(v.appendEnter);
         autoPassword.setSelected(v.autoPassword);
+        showAsButton.setSelected(v.showAsButton);
         promptPattern.setText(v.promptPattern);
         timeout.getValueFactory().setValue(v.promptTimeoutSeconds);
         error.setText("");
@@ -146,6 +154,7 @@ public class CommandListEditor {
         c.text = text.getText();
         c.appendEnter = appendEnter.isSelected();
         c.autoPassword = autoPassword.isSelected();
+        c.showAsButton = showAsButton.isSelected();
         c.promptPattern = promptPattern.getText().isBlank() ? Command.DEFAULT_PROMPT_PATTERN : promptPattern.getText();
         c.promptTimeoutSeconds = timeout.getValue();
         return true;

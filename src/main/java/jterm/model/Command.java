@@ -26,6 +26,8 @@ public class Command {
     public boolean autoPassword;
     public String promptPattern = DEFAULT_PROMPT_PATTERN;
     public int promptTimeoutSeconds = 20;
+    /** Also shown as a button in the terminal tabs' toolbar (always in the Commands menu). */
+    public boolean showAsButton;
 
     public Command() {
     }

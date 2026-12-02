@@ -100,6 +100,14 @@ Values left empty or set to 0 use the application defaults.
 
 Built-in colour schemes: Campbell, PuTTY, Solarized Dark/Light, Dracula, Monokai, Nord, Gruvbox Dark, One Dark, Tango Light/Dark, Paper, Retro Green, Retro Amber. Appearance changes apply to newly opened tabs and reconnections.
 
+## Connection tabs
+
+Drag connection tabs to reorder them. Right-click a tab for:
+
+- **Duplicate connection**: opens a second connection with the same profile, right after the tab;
+- **Reconnect** and **Disconnect**;
+- **Close** and **Close other connections**.
+
 ## Copy and paste
 
 By default jterm terminals copy and paste like xterm:
@@ -125,7 +133,7 @@ You can define commands per profile, or globally (**Tools › Global commands**)
 
 A command marked **Auto password** arms a one-shot watcher: the next password prompt that appears within the timeout gets the profile's sudo password (or its login password) followed by Enter. The prompt pattern is a regex; the default matches `[sudo] password for …:` and `Password:`.
 
-The **sudo** button types `sudo `, lets you finish the command, and answers the prompt automatically.
+Mark a command **Show as a button** to also get a button for it in the terminal tabs' toolbar. **Add sudo template** creates such a button: it types `sudo `, lets you finish the command, and answers the prompt automatically.
 
 The password is only ever sent in answer to a matching prompt, never typed on demand.
 

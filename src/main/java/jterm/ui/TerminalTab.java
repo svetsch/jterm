@@ -41,7 +41,8 @@ public class TerminalTab {
     private final Label status = new Label();
     private final Circle light = new Circle(5);
     private final MenuButton commandsButton = new MenuButton("Commands");
-    private final Button sudoButton = new Button("sudo");
+    /** Buttons of the commands marked "show as a button". */
+    private final HBox commandButtons = new HBox(4);
     private final Button reconnect = new Button("Reconnect");
     private final Button disconnect = new Button("Disconnect");
 
@@ -80,14 +81,12 @@ public class TerminalTab {
         tab.setOnClosed(e -> close());
 
         commandsButton.setOnShowing(e -> fillCommands());
-        sudoButton.setTooltip(new Tooltip("Type \"sudo \" and answer the password prompt automatically after you "
-                + "complete the command and press Enter"));
-        sudoButton.setOnAction(e -> runCommand(sudoTemplate()));
+        refreshCommandButtons();
         reconnect.setOnAction(e -> connect());
         disconnect.setOnAction(e -> disconnect());
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        ToolBar bar = new ToolBar(commandsButton, sudoButton, spacer, status, reconnect, disconnect);
+        ToolBar bar = new ToolBar(commandsButton, commandButtons, spacer, status, reconnect, disconnect);
         bar.getStyleClass().add("terminal-toolbar");
         root.setTop(bar);
     }
@@ -100,6 +99,11 @@ public class TerminalTab {
         return profileId;
     }
 
+    /** The profile the tab last connected with (resolved). */
+    public Profile profile() {
+        return profile;
+    }
+
     public boolean isConnected() {
         return connected;
     }
@@ -110,6 +114,7 @@ public class TerminalTab {
         closeConnection();
         profile = profileLookup.apply(profileId) != null ? profileLookup.apply(profileId) : profile;
         tab.setText(profile.name);
+        refreshCommandButtons();
         Profile effective = resolver.apply(profile);
         setState("Connecting to " + describe(effective) + "...", "connecting");
         Label waiting = new Label("Connecting to " + describe(effective) + "...");
@@ -227,10 +232,33 @@ public class TerminalTab {
 
     // ---- Commands --------------------------------------------------------------------------------------------
 
+    /** The profile's commands (its own, then its groups'), then the global ones. */
+    private List<Command> ownCommands() {
+        Profile current = profileLookup.apply(profileId);
+        return current == null ? List.of() : current.commands;
+    }
+
+    /** Rebuilds the toolbar buttons of the commands marked "show as a button" (after edits, or on connect). */
+    public void refreshCommandButtons() {
+        commandButtons.getChildren().clear();
+        List<Command> all = new java.util.ArrayList<>(ownCommands());
+        all.addAll(globalCommands.get());
+        for (Command c : all) {
+            if (!c.showAsButton) continue;
+            Button b = new Button(c + (c.autoPassword ? " 🔑" : ""));
+            b.setMaxWidth(220);
+            b.setTooltip(new Tooltip(c.text + (c.autoPassword
+                    ? "\n\nThe sudo password is typed at the next password prompt." : "")));
+            b.setFocusTraversable(false);
+            b.setOnAction(e -> runCommand(c));
+            b.setDisable(connector == null);
+            commandButtons.getChildren().add(b);
+        }
+    }
+
     private void fillCommands() {
         commandsButton.getItems().clear();
-        Profile current = profileLookup.apply(profileId);
-        List<Command> own = current == null ? List.of() : current.commands;
+        List<Command> own = ownCommands();
         for (Command c : own) commandsButton.getItems().add(item(c));
         List<Command> global = globalCommands.get();
         if (!own.isEmpty() && !global.isEmpty()) commandsButton.getItems().add(new SeparatorMenuItem());
@@ -269,13 +297,6 @@ public class TerminalTab {
         focus();
     }
 
-    private Command sudoTemplate() {
-        Command c = new Command("sudo", "sudo ", true);
-        c.appendEnter = false;
-        c.promptTimeoutSeconds = 120; // time for the user to finish typing the command
-        return c;
-    }
-
     // ---- Presentation ----------------------------------------------------------------------------------------
 
     private void setState(String text, String state) {
@@ -283,7 +304,7 @@ public class TerminalTab {
         light.getStyleClass().setAll("state-light", "state-" + state);
         boolean on = "connected".equals(state);
         commandsButton.setDisable(!on);
-        sudoButton.setDisable(!on);
+        commandButtons.getChildren().forEach(b -> b.setDisable(!on));
     }
 
     private static StackPane centered(javafx.scene.Node n) {

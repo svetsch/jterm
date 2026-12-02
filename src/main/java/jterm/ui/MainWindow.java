@@ -145,6 +145,8 @@ public class MainWindow {
 
         // right: editor tab + terminal tabs
         workspace.setTabClosingPolicy(TabPane.TabClosingPolicy.ALL_TABS);
+        // connection tabs can be dragged to another position
+        workspace.setTabDragPolicy(TabPane.TabDragPolicy.REORDER);
         editorTab.setClosable(false);
         editorTab.setContent(editorPane());
         workspace.getTabs().add(editorTab);
@@ -603,6 +605,7 @@ public class MainWindow {
         editor.load(edited, currentIsGroup);
         refreshTree();
         onEditorChange();
+        terminals.forEach(TerminalTab::refreshCommandButtons);
         setStatus("Saved \"" + edited.name + "\"");
         return true;
     }
@@ -751,6 +754,11 @@ public class MainWindow {
 
     /** @param p the resolved profile; reconnections and the Commands menu look it up again by id */
     private void openTerminal(Profile p) {
+        openTerminal(p, workspace.getTabs().size());
+    }
+
+    /** Opens a terminal tab at the given position in the tab bar. */
+    private void openTerminal(Profile p, int index) {
         TerminalTab t = new TerminalTab(p, store::resolved,
                 prof -> Connectors.withBaseSession(prof, sessions), store::globalCommands, settings,
                 AppPaths.knownHostsFile(), () -> stage);
@@ -765,9 +773,47 @@ public class MainWindow {
             t.close();
             terminals.remove(t);
         });
-        workspace.getTabs().add(t.tab());
+        t.tab().setContextMenu(terminalTabMenu(t));
+        workspace.getTabs().add(Math.min(index, workspace.getTabs().size()), t.tab());
         workspace.getSelectionModel().select(t.tab());
         t.connect();
+    }
+
+    /** Right-click menu of a connection tab. */
+    private ContextMenu terminalTabMenu(TerminalTab t) {
+        MenuItem duplicate = item("Duplicate connection", null, () -> duplicateConnection(t));
+        MenuItem reconnect = item("Reconnect", null, t::connect);
+        MenuItem disconnect = item("Disconnect", null, t::disconnect);
+        MenuItem close = item("Close", null, () -> closeTerminal(t));
+        MenuItem closeOthers = item("Close other connections", null, () ->
+                new ArrayList<>(terminals).stream().filter(o -> o != t).forEach(this::closeTerminal));
+        ContextMenu menu = new ContextMenu(duplicate, new SeparatorMenuItem(), reconnect, disconnect,
+                new SeparatorMenuItem(), close, closeOthers);
+        menu.setOnShowing(e -> {
+            reconnect.setDisable(t.isConnected());
+            disconnect.setDisable(!t.isConnected());
+            closeOthers.setDisable(terminals.size() < 2);
+        });
+        return menu;
+    }
+
+    /** Opens a second connection with the same profile, in a new tab right after this one. */
+    private void duplicateConnection(TerminalTab t) {
+        Profile p = store.resolved(t.profileId());
+        if (p == null) p = t.profile();
+        openTerminal(p, workspace.getTabs().indexOf(t.tab()) + 1);
+        setStatus("Opened a second connection to \"" + p.name + "\"");
+    }
+
+    /** Closes a connection tab, asking first when it is connected. */
+    private void closeTerminal(TerminalTab t) {
+        if (t.isConnected() && !Dialogs.confirm(stage, "Close \"" + t.tab().getText() + "\"?",
+                "The connection will be closed.")) {
+            return;
+        }
+        t.close();
+        terminals.remove(t);
+        workspace.getTabs().remove(t.tab());
     }
 
     private void importSessions() {
@@ -858,6 +904,7 @@ public class MainWindow {
             List<Command> list = cmds.getCommands();
             store.setGlobalCommands(list);
             if (persist()) setStatus("Saved " + list.size() + " global command(s)");
+            terminals.forEach(TerminalTab::refreshCommandButtons);
         }
     }
 
