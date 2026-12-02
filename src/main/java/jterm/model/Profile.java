@@ -124,6 +124,16 @@ public class Profile {
     public String charset = "UTF-8";
     /** SSH keep-alive interval in seconds, 0 = off. */
     public int keepAliveSeconds = 30;
+    // ---- Appearance (empty / 0 = application default) ---------------------------------------------------------
+    /** Terminal colour scheme name, see {@link TerminalTheme#BUILT_IN}. */
+    public String terminalTheme = "";
+    /** Overrides the theme's default foreground, "#RRGGBB". */
+    public String foregroundColor = "";
+    /** Overrides the theme's default background, "#RRGGBB". */
+    public String backgroundColor = "";
+    public String fontFamily = "";
+    public float fontSize;
+
     /** Predefined commands of this profile (global ones are kept in the vault). */
     public List<Command> commands = new ArrayList<>();
 

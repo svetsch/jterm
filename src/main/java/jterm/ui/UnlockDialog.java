@@ -86,7 +86,6 @@ public final class UnlockDialog {
         d.setTitle(title);
         d.setHeaderText(header);
         d.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
-        d.getDialogPane().getStylesheets().add(UnlockDialog.class.getResource("/jterm/app.css").toExternalForm());
         return d;
     }
 

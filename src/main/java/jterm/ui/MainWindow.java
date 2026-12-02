@@ -91,7 +91,7 @@ public class MainWindow {
         this.settings = settings;
         this.sessions = sessions;
         this.launcher = new PuttyLauncher(sessions, settings, id -> store.find(id).orElse(null));
-        this.editor = new ProfileEditor(() -> stage);
+        this.editor = new ProfileEditor(() -> stage, settings);
     }
 
     public void show() {
@@ -142,11 +142,10 @@ public class MainWindow {
         });
 
         Scene scene = new Scene(root, settings.windowWidth, settings.windowHeight);
-        scene.getStylesheets().add(getClass().getResource("/jterm/app.css").toExternalForm());
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN), this::save);
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.N, KeyCombination.SHORTCUT_DOWN), this::newProfile);
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F, KeyCombination.SHORTCUT_DOWN), search::requestFocus);
-        stage.setTitle("jterm");
+        stage.setTitle("jterm " + jterm.BuildInfo.version());
         for (int size : new int[]{16, 32, 64, 256}) {
             var icon = getClass().getResourceAsStream("/jterm/icon-" + size + ".png");
             if (icon != null) stage.getIcons().add(new javafx.scene.image.Image(icon));
@@ -675,6 +674,8 @@ public class MainWindow {
     private void editSettings() {
         if (Dialogs.settings(stage, settings)) {
             saveSettings();
+            UiTheme.refresh();
+            editor.refreshAppearance();
             onEditorChange();
         }
     }

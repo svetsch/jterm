@@ -55,13 +55,34 @@ To use another data folder, start jterm with `-Djterm.home=<dir>`.
 - **Terminal & commands**: open mode, sudo password, terminal type, charset, keep-alive, and per-profile predefined commands.
 - **Logging & advanced**: session log, pre-connect command, `-restrict-acl`, `-v`, extra arguments.
 
+## Appearance
+
+**Settings** sets the application-wide appearance:
+
+- **Application theme**: *Light*, *Dark*, or *Follow Windows* (uses the Windows app mode).
+- **Default terminal look**: colour scheme, font and font size, with a live preview.
+
+Each profile can override the terminal look in its **Terminal & commands** tab:
+
+- its own colour scheme;
+- custom text and background colours;
+- its own font and size.
+
+Values left empty or set to 0 use the application defaults.
+
+Built-in colour schemes: Campbell, PuTTY, Solarized Dark/Light, Dracula, Monokai, Nord, Gruvbox Dark, One Dark, Tango Light/Dark, Paper, Retro Green, Retro Amber. Appearance changes apply to newly opened tabs and reconnections.
+
+**Help › About** shows the version, git commit (with `-dirty` if built with uncommitted changes), branch, commit and build times, and the Java/JavaFX versions. These values are captured at build time by `git-commit-id-maven-plugin`.
+
 ## Predefined commands and sudo
 
 You can define commands per profile, or globally (**Tools › Global commands**). Send them from a terminal tab's **Commands** menu.
 
 A command marked **Auto password** arms a one-shot watcher: the next password prompt that appears within the timeout gets the profile's sudo password (or its login password) followed by Enter. The prompt pattern is a regex; the default matches `[sudo] password for …:` and `Password:`.
 
-The **sudo** button types `sudo `, lets you finish the command, and answers the prompt automatically. **Send password** types the password on demand.
+The **sudo** button types `sudo `, lets you finish the command, and answers the prompt automatically.
+
+The password is only ever sent in answer to a matching prompt, never typed on demand.
 
 ## PuTTY mode details
 

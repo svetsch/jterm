@@ -120,28 +120,54 @@ final class Dialogs {
                 FXCollections.observableArrayList(jterm.model.Profile.RunMode.TERMINAL, jterm.model.Profile.RunMode.PUTTY));
         runMode.setValue(s.defaultRunMode == jterm.model.Profile.RunMode.PUTTY
                 ? jterm.model.Profile.RunMode.PUTTY : jterm.model.Profile.RunMode.TERMINAL);
-        javafx.scene.control.ComboBox<String> font = new javafx.scene.control.ComboBox<>(FXCollections.observableArrayList(
-                javafx.scene.text.Font.getFamilies().stream().filter(f -> f.matches("(?i).*(mono|consol|courier|cascadia|code|fixed|lucida console|menlo).*")).toList()));
+        javafx.scene.control.ComboBox<String> font = new javafx.scene.control.ComboBox<>(
+                FXCollections.observableArrayList(ProfileEditor.monospaceFamilies()));
         font.setEditable(true);
         font.setValue(s.terminalFont);
         Spinner<Integer> fontSize = new Spinner<>(6, 48, Math.round(s.terminalFontSize));
         fontSize.setEditable(true);
+        javafx.scene.control.ComboBox<AppSettings.UiTheme> uiTheme = new javafx.scene.control.ComboBox<>(
+                FXCollections.observableArrayList(AppSettings.UiTheme.values()));
+        uiTheme.setValue(s.uiTheme);
+        javafx.scene.control.ComboBox<String> termTheme = new javafx.scene.control.ComboBox<>(FXCollections
+                .observableArrayList(jterm.model.TerminalTheme.BUILT_IN.stream().map(jterm.model.TerminalTheme::name).toList()));
+        termTheme.setValue(jterm.model.TerminalTheme.findOrDefault(s.terminalTheme).name());
+        ThemePreview preview = new ThemePreview();
+        Runnable updatePreview = () -> {
+            AppSettings tmp = new AppSettings();
+            tmp.terminalTheme = termTheme.getValue();
+            tmp.terminalFont = font.getEditor().getText();
+            tmp.terminalFontSize = fontSize.getValue() == null ? 14 : fontSize.getValue();
+            preview.show(TerminalLook.resolve(null, tmp));
+        };
+        termTheme.valueProperty().addListener((o, a, b) -> updatePreview.run());
+        font.getEditor().textProperty().addListener((o, a, b) -> updatePreview.run());
+        font.valueProperty().addListener((o, a, b) -> updatePreview.run());
+        fontSize.valueProperty().addListener((o, a, b) -> updatePreview.run());
+        updatePreview.run();
 
         Form f = new Form();
+        f.section("Appearance");
+        f.row("Application theme", uiTheme, "Light or dark windows; 'Follow Windows' uses the Windows app mode.");
         f.section("Opening profiles");
         f.row("Open profiles in", runMode, "Used by double-click / Enter when a profile's 'Open in' is "
                 + "'Application default'.");
-        f.section("Built-in terminal");
+        f.section("Built-in terminal (default for profiles)");
+        f.row("Colour scheme", termTheme);
         f.row("Font", font);
-        f.row("Font size", fontSize, "Applies to newly opened tabs.");
+        f.row("Font size", fontSize, "Profiles can override these; changes apply to newly opened tabs.");
+        f.row("Preview", preview);
         f.section("PuTTY");
         f.row("putty.exe", new VBox(3, puttyRow, detected));
         f.row("Temporary file lifetime (s)", lifetime,
                 "Password and remote-command files handed to PuTTY are deleted after this delay.");
         f.row("Generated session prefix", prefix,
                 "Name prefix of the PuTTY saved sessions jterm writes for proxy / GSSAPI / jump host settings.");
-        f.grid().setPrefWidth(620);
-        d.getDialogPane().setContent(f.grid());
+        f.grid().setPrefWidth(660);
+        javafx.scene.control.ScrollPane scroll = f.scrollable();
+        scroll.setPrefViewportHeight(560);
+        d.getDialogPane().setContent(scroll);
+        d.setResizable(true);
 
         if (d.showAndWait().filter(b -> b == ButtonType.OK).isEmpty()) return false;
         s.puttyPath = putty.getText().trim();
@@ -149,6 +175,8 @@ final class Dialogs {
         s.terminalFont = font.getEditor().getText() == null || font.getEditor().getText().isBlank()
                 ? "Consolas" : font.getEditor().getText().trim();
         s.terminalFontSize = fontSize.getValue();
+        s.terminalTheme = termTheme.getValue();
+        s.uiTheme = uiTheme.getValue();
         s.tempFileLifetimeSeconds = lifetime.getValue();
         if (!prefix.getText().isBlank()) s.generatedSessionPrefix = prefix.getText();
         return true;
@@ -196,9 +224,58 @@ final class Dialogs {
     }
 
     static void about(Window owner, Path dataFile) {
-        message(owner, Alert.AlertType.INFORMATION, "jterm",
-                "Terminal and PuTTY connection manager\n\nProfiles (encrypted): " + dataFile
-                        + "\nJava " + System.getProperty("java.version")
-                        + ", JavaFX " + System.getProperty("javafx.runtime.version"));
+        Dialog<ButtonType> d = new Dialog<>();
+        d.initOwner(owner);
+        d.setTitle("About jterm");
+        ButtonType copy = new ButtonType("Copy details", ButtonBar.ButtonData.LEFT);
+        d.getDialogPane().getButtonTypes().addAll(copy, ButtonType.CLOSE);
+
+        javafx.scene.image.ImageView logo = new javafx.scene.image.ImageView();
+        var icon = Dialogs.class.getResourceAsStream("/jterm/icon-64.png");
+        if (icon != null) logo.setImage(new javafx.scene.image.Image(icon));
+        Label name = new Label("jterm");
+        name.getStyleClass().add("about-name");
+        Label tagline = new Label("Terminal and PuTTY connection manager");
+        tagline.getStyleClass().add("help-text");
+        HBox header = new HBox(14, logo, new VBox(2, name, tagline));
+        header.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+
+        String[][] rows = {
+                {"Version", jterm.BuildInfo.version()},
+                {"Commit", jterm.BuildInfo.commit()},
+                {"Full commit id", jterm.BuildInfo.get("commit.full")},
+                {"Branch", jterm.BuildInfo.get("branch")},
+                {"Commit time", jterm.BuildInfo.get("commit.time")},
+                {"Build time", jterm.BuildInfo.get("build.time")},
+                {"Java", System.getProperty("java.version") + " (" + System.getProperty("java.vendor") + ")"},
+                {"JavaFX", String.valueOf(System.getProperty("javafx.runtime.version"))},
+                {"Profiles", dataFile.toString()},
+        };
+        javafx.scene.layout.GridPane grid = new javafx.scene.layout.GridPane();
+        grid.setHgap(14);
+        grid.setVgap(6);
+        StringBuilder text = new StringBuilder("jterm\n");
+        for (int i = 0; i < rows.length; i++) {
+            Label k = new Label(rows[i][0]);
+            k.getStyleClass().add("about-key");
+            TextField v = new TextField(rows[i][1]);
+            v.setEditable(false);
+            v.getStyleClass().add("about-value");
+            v.setPrefColumnCount(42);
+            grid.addRow(i, k, v);
+            text.append(rows[i][0]).append(": ").append(rows[i][1]).append('\n');
+        }
+        VBox box = new VBox(16, header, grid);
+        box.setPadding(new Insets(16));
+        d.getDialogPane().setContent(box);
+        Button copyButton = (Button) d.getDialogPane().lookupButton(copy);
+        copyButton.addEventFilter(javafx.event.ActionEvent.ACTION, e -> {
+            javafx.scene.input.ClipboardContent c = new javafx.scene.input.ClipboardContent();
+            c.putString(text.toString());
+            javafx.scene.input.Clipboard.getSystemClipboard().setContent(c);
+            copyButton.setText("Copied");
+            e.consume();
+        });
+        d.showAndWait();
     }
 }

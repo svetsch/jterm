@@ -1,21 +1,30 @@
+/* jterm light theme; dark.css overrides the -jt-* colours and Modena's base colours. */
 .root {
     -fx-font-family: "Segoe UI", system-ui, sans-serif;
     -fx-font-size: 13px;
     -accent: #2563eb;
+    -jt-text-strong: #1f2937;
+    -jt-text-muted: #6b7280;
+    -jt-text-status: #374151;
+    -jt-panel: #f8fafc;
+    -jt-status: #f3f4f6;
+    -jt-border: #e5e7eb;
+    -jt-error: #b91c1c;
+    -jt-selected-detail: #e5e7eb;
 }
 
 .section-header {
     -fx-font-weight: bold;
-    -fx-text-fill: #1f2937;
+    -fx-text-fill: -jt-text-strong;
 }
 
 .help-text {
-    -fx-text-fill: #6b7280;
+    -fx-text-fill: -jt-text-muted;
     -fx-font-size: 11.5px;
 }
 
 .error-text {
-    -fx-text-fill: #b91c1c;
+    -fx-text-fill: -jt-error;
 }
 
 .text-field.error, .combo-box.error {
@@ -32,8 +41,8 @@
 .editor-header {
     -fx-padding: 8 10 8 12;
     -fx-alignment: center-left;
-    -fx-background-color: #f8fafc;
-    -fx-border-color: transparent transparent #e5e7eb transparent;
+    -fx-background-color: -jt-panel;
+    -fx-border-color: transparent transparent -jt-border transparent;
 }
 
 .editor-title {
@@ -48,12 +57,12 @@
 
 .status-bar {
     -fx-padding: 3 8 3 8;
-    -fx-background-color: #f3f4f6;
-    -fx-border-color: #e5e7eb transparent transparent transparent;
+    -fx-background-color: -jt-status;
+    -fx-border-color: -jt-border transparent transparent transparent;
 }
 
 .status-bar .label {
-    -fx-text-fill: #374151;
+    -fx-text-fill: -jt-text-status;
     -fx-font-size: 12px;
 }
 
@@ -63,12 +72,12 @@
 }
 
 .tree-detail {
-    -fx-text-fill: #6b7280;
+    -fx-text-fill: -jt-text-muted;
     -fx-font-size: 11.5px;
 }
 
 .tree-view:focused .tree-cell:selected .tree-detail {
-    -fx-text-fill: #e5e7eb;
+    -fx-text-fill: -jt-selected-detail;
 }
 
 .protocol-badge {
@@ -95,15 +104,34 @@
 
 .terminal-message {
     -fx-font-size: 14px;
-    -fx-text-fill: #4b5563;
+    -fx-text-fill: -jt-text-muted;
 }
 
 .terminal-error {
     -fx-font-size: 13px;
-    -fx-text-fill: #b91c1c;
+    -fx-text-fill: -jt-error;
     -fx-max-width: 640px;
 }
 
 .terminal-toolbar {
     -fx-padding: 3 6 3 6;
+}
+
+.theme-preview {
+    -fx-border-color: -jt-border;
+    -fx-border-radius: 6;
+}
+
+/* About dialog */
+.about-name {
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+}
+
+.about-key {
+    -fx-text-fill: -jt-text-muted;
+}
+
+.about-value {
+    -fx-font-family: "Consolas", monospace;
 }

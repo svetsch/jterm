@@ -1,7 +1,6 @@
 package jterm.ui;
 
 import com.techsenger.jeditermfx.ui.JediTermFxWidget;
-import com.techsenger.jeditermfx.ui.settings.DefaultSettingsProvider;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -19,7 +18,6 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.shape.Circle;
-import javafx.scene.text.Font;
 import javafx.stage.Window;
 import jterm.model.Command;
 import jterm.model.Profile;
@@ -43,7 +41,6 @@ public class TerminalTab {
     private final Label status = new Label();
     private final Circle light = new Circle(5);
     private final MenuButton commandsButton = new MenuButton("Commands");
-    private final Button sendPassword = new Button("Send password");
     private final Button sudoButton = new Button("sudo");
     private final Button reconnect = new Button("Reconnect");
     private final Button disconnect = new Button("Disconnect");
@@ -83,8 +80,6 @@ public class TerminalTab {
         tab.setOnClosed(e -> close());
 
         commandsButton.setOnShowing(e -> fillCommands());
-        sendPassword.setTooltip(new Tooltip("Type the sudo password (or login password) followed by Enter"));
-        sendPassword.setOnAction(e -> typePassword());
         sudoButton.setTooltip(new Tooltip("Type \"sudo \" and answer the password prompt automatically after you "
                 + "complete the command and press Enter"));
         sudoButton.setOnAction(e -> runCommand(sudoTemplate()));
@@ -92,7 +87,7 @@ public class TerminalTab {
         disconnect.setOnAction(e -> disconnect());
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        ToolBar bar = new ToolBar(commandsButton, sudoButton, sendPassword, spacer, status, reconnect, disconnect);
+        ToolBar bar = new ToolBar(commandsButton, sudoButton, spacer, status, reconnect, disconnect);
         bar.getStyleClass().add("terminal-toolbar");
         root.setTop(bar);
     }
@@ -149,7 +144,7 @@ public class TerminalTab {
         }
         connector = c;
         connected = true;
-        widget = new JediTermFxWidget(120, 32, new Settings(settings));
+        widget = new JediTermFxWidget(120, 32, TerminalLook.resolve(profile, settings).settingsProvider());
         widget.setTtyConnector(c);
         widget.addListener(w -> Platform.runLater(() -> {
             if (connector == c) ended("Disconnected");
@@ -264,19 +259,6 @@ public class TerminalTab {
         return c;
     }
 
-    private void typePassword() {
-        Connector conn = connector;
-        if (conn == null) return;
-        Profile current = profileLookup.apply(profileId) != null ? profileLookup.apply(profileId) : profile;
-        String pw = current.effectiveSudoPassword();
-        if (pw.isEmpty()) {
-            status.setText("No password stored in this profile");
-            return;
-        }
-        conn.writeQuietly(pw + "\r");
-        focus();
-    }
-
     // ---- Presentation ----------------------------------------------------------------------------------------
 
     private void setState(String text, String state) {
@@ -284,7 +266,6 @@ public class TerminalTab {
         light.getStyleClass().setAll("state-light", "state-" + state);
         boolean on = "connected".equals(state);
         commandsButton.setDisable(!on);
-        sendPassword.setDisable(!on);
         sudoButton.setDisable(!on);
     }
 
@@ -302,23 +283,4 @@ public class TerminalTab {
         return p.protocol.label + " " + user + host + port;
     }
 
-    /** Terminal look: font family and size from the app settings. */
-    private static class Settings extends DefaultSettingsProvider {
-        private final AppSettings s;
-
-        Settings(AppSettings s) {
-            this.s = s;
-        }
-
-        @Override
-        public Font getTerminalFont() {
-            return Font.font(s.terminalFont == null || s.terminalFont.isBlank() ? "Consolas" : s.terminalFont,
-                    getTerminalFontSize());
-        }
-
-        @Override
-        public float getTerminalFontSize() {
-            return s.terminalFontSize > 4 ? s.terminalFontSize : 14;
-        }
-    }
 }

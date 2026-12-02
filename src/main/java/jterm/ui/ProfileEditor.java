@@ -6,6 +6,7 @@ import javafx.collections.ObservableList;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ColorPicker;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.PasswordField;
@@ -35,7 +36,9 @@ import jterm.model.Profile.ProxyType;
 import jterm.model.Profile.SshVersion;
 import jterm.model.Profile.StopBits;
 import jterm.model.Profile.Toggle;
+import jterm.model.TerminalTheme;
 import jterm.model.Tunnel;
+import jterm.store.AppSettings;
 import jterm.store.Json;
 
 import java.io.File;
@@ -130,13 +133,24 @@ public class ProfileEditor {
     private final ComboBox<String> charset = editableCombo();
     private final Spinner<Integer> keepAlive = new Spinner<>(0, 3600, 30);
     private final CommandListEditor commands = new CommandListEditor();
+    // Appearance
+    private final ComboBox<String> theme = new ComboBox<>();
+    private final CheckBox overrideFg = new CheckBox("Override");
+    private final ColorPicker foreground = new ColorPicker();
+    private final CheckBox overrideBg = new CheckBox("Override");
+    private final ColorPicker background = new ColorPicker();
+    private final ComboBox<String> fontFamily = editableCombo();
+    private final Spinner<Integer> fontSize = new Spinner<>(0, 48, 0);
+    private final ThemePreview themePreview = new ThemePreview();
+    private final AppSettings appSettings;
 
     private Tab authTab;
     private Tab sshTab;
     private final Supplier<Window> owner;
 
-    public ProfileEditor(Supplier<Window> owner) {
+    public ProfileEditor(Supplier<Window> owner, AppSettings appSettings) {
         this.owner = owner;
+        this.appSettings = appSettings;
         serialSpeed.getItems().addAll("300", "1200", "2400", "4800", "9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600");
         notes.setPrefRowCount(4);
         notes.setWrapText(true);
@@ -346,6 +360,24 @@ public class ProfileEditor {
         f.section("Opening");
         f.row("Open in", runMode, "\"Application default\" follows Settings. SUPDUP and bare ssh-connection always "
                 + "use PuTTY.");
+        f.section("Appearance");
+        theme.getItems().add("");
+        TerminalTheme.BUILT_IN.forEach(t -> theme.getItems().add(t.name()));
+        theme.setMaxWidth(Double.MAX_VALUE);
+        theme.setCellFactory(lv -> new ThemeNameCell());
+        theme.setButtonCell(new ThemeNameCell());
+        f.row("Colour scheme", theme);
+        foreground.disableProperty().bind(overrideFg.selectedProperty().not());
+        background.disableProperty().bind(overrideBg.selectedProperty().not());
+        f.row("Text colour", new HBox(8, overrideFg, foreground));
+        f.row("Background", new HBox(8, overrideBg, background));
+        fontFamily.getItems().add("");
+        fontFamily.getItems().addAll(monospaceFamilies());
+        fontFamily.setPromptText("application default");
+        f.row("Font", fontFamily);
+        fontSize.setEditable(true);
+        f.row("Font size", fontSize, "0 = application default. Changes apply to newly opened tabs and reconnections.");
+        f.row("Preview", themePreview);
         f.section("Built-in terminal");
         terminalType.getItems().addAll("xterm-256color", "xterm", "vt100", "vt220", "linux", "ansi");
         f.row("Terminal type", terminalType);
@@ -536,6 +568,18 @@ public class ProfileEditor {
             charset.setValue(p.charset);
             charset.getEditor().setText(p.charset);
             keepAlive.getValueFactory().setValue(p.keepAliveSeconds);
+            theme.setValue(p.terminalTheme == null ? "" : p.terminalTheme);
+            TerminalLook base = TerminalLook.resolve(null, appSettings);
+            Integer fg = TerminalTheme.parseHex(p.foregroundColor);
+            Integer bg = TerminalTheme.parseHex(p.backgroundColor);
+            overrideFg.setSelected(fg != null);
+            overrideBg.setSelected(bg != null);
+            TerminalTheme shown = TerminalTheme.find(p.terminalTheme).orElse(base.theme());
+            foreground.setValue(base.fx(fg != null ? fg : shown.foreground()));
+            background.setValue(base.fx(bg != null ? bg : shown.background()));
+            fontFamily.setValue(p.fontFamily == null ? "" : p.fontFamily);
+            fontFamily.getEditor().setText(p.fontFamily == null ? "" : p.fontFamily);
+            fontSize.getValueFactory().setValue(Math.round(p.fontSize));
             commands.setCommands(p.commands);
 
             for (TextInputControl c : List.of(port, proxyPort)) markError(c, false);
@@ -543,6 +587,7 @@ public class ProfileEditor {
         } finally {
             loading = false;
         }
+        updatePreview();
     }
 
     /** The edited profile. Invalid numbers are left out (see {@link #validate()}). */
@@ -617,6 +662,11 @@ public class ProfileEditor {
         p.terminalType = comboText(terminalType).isEmpty() ? "xterm-256color" : comboText(terminalType);
         p.charset = comboText(charset).isEmpty() ? "UTF-8" : comboText(charset);
         p.keepAliveSeconds = keepAlive.getValue();
+        p.terminalTheme = theme.getValue() == null ? "" : theme.getValue();
+        p.foregroundColor = overrideFg.isSelected() ? hex(foreground.getValue()) : "";
+        p.backgroundColor = overrideBg.isSelected() ? hex(background.getValue()) : "";
+        p.fontFamily = comboText(fontFamily);
+        p.fontSize = fontSize.getValue() == null ? 0 : fontSize.getValue();
         p.commands = commands.getCommands();
         return p;
     }
@@ -675,6 +725,27 @@ public class ProfileEditor {
         }
         props.add(runMode.valueProperty());
         props.add(keepAlive.valueProperty());
+        props.add(theme.valueProperty());
+        props.add(overrideFg.selectedProperty());
+        props.add(overrideBg.selectedProperty());
+        props.add(foreground.valueProperty());
+        props.add(background.valueProperty());
+        props.add(fontFamily.getEditor().textProperty());
+        props.add(fontFamily.valueProperty());
+        props.add(fontSize.valueProperty());
+        // the preview follows every appearance change, also while loading
+        for (Observable o : List.of(theme.valueProperty(), overrideFg.selectedProperty(), overrideBg.selectedProperty(),
+                foreground.valueProperty(), background.valueProperty(), fontFamily.getEditor().textProperty(),
+                fontSize.valueProperty())) {
+            o.addListener(x -> updatePreview());
+        }
+        // picking another scheme shows its colours in the (disabled) pickers
+        theme.valueProperty().addListener((o, a, b) -> {
+            TerminalLook base = TerminalLook.resolve(null, appSettings);
+            TerminalTheme t = TerminalTheme.find(b).orElse(base.theme());
+            if (!overrideFg.isSelected()) foreground.setValue(base.fx(t.foreground()));
+            if (!overrideBg.isSelected()) background.setValue(base.fx(t.background()));
+        });
         for (ComboBox<?> c : List.of(group, protocol, baseSession, serialSpeed, serialDataBits, serialStopBits,
                 serialParity, serialFlow, agentAuth, keyboardInteractive, tisAuth, gssapiAuth, gssapiKex,
                 gssapiDelegation, changeUsername, bypassAuth, sshVersion, addressFamily, compression, agentForwarding,
@@ -691,6 +762,44 @@ public class ProfileEditor {
 
     private void fireChange() {
         if (!loading) listeners.forEach(Runnable::run);
+    }
+
+    private void updatePreview() {
+        try {
+            themePreview.show(TerminalLook.resolve(read(), appSettings));
+        } catch (RuntimeException ignored) {
+            // editor not fully initialised yet
+        }
+    }
+
+    /** Called when the application defaults change, so "Application default" labels and previews stay right. */
+    public void refreshAppearance() {
+        theme.setButtonCell(new ThemeNameCell());
+        updatePreview();
+    }
+
+    static List<String> monospaceFamilies() {
+        return javafx.scene.text.Font.getFamilies().stream()
+                .filter(f -> f.matches("(?i).*(mono|consol|courier|cascadia|code|fixed|lucida console|menlo|hack|fira"
+                        + "|jetbrains|source code|inconsolata|terminal).*"))
+                .toList();
+    }
+
+    private static String hex(javafx.scene.paint.Color c) {
+        return String.format("#%02X%02X%02X", (int) Math.round(c.getRed() * 255),
+                (int) Math.round(c.getGreen() * 255), (int) Math.round(c.getBlue() * 255));
+    }
+
+    private class ThemeNameCell extends ListCell<String> {
+        @Override
+        protected void updateItem(String item, boolean empty) {
+            super.updateItem(item, empty);
+            if (empty || item == null) {
+                setText(null);
+            } else {
+                setText(item.isEmpty() ? "Application default (" + appSettings.terminalTheme + ")" : item);
+            }
+        }
     }
 
     private static String nz(String s) {

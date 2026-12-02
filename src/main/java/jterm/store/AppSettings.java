@@ -19,6 +19,25 @@ public class AppSettings {
     /** Where profiles open when their run mode is "Application default". */
     public jterm.model.Profile.RunMode defaultRunMode = jterm.model.Profile.RunMode.TERMINAL;
     public float terminalFontSize = 14;
+    /** Default terminal colour scheme (profiles may override it). */
+    public String terminalTheme = jterm.model.TerminalTheme.DEFAULT_NAME;
+    /** Light / dark application windows. */
+    public UiTheme uiTheme = UiTheme.SYSTEM;
+
+    public enum UiTheme {
+        SYSTEM("Follow Windows"), LIGHT("Light"), DARK("Dark");
+
+        public final String label;
+
+        UiTheme(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
     public String terminalFont = "Consolas";
 
     public double windowWidth = 1280;

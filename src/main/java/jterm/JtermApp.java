@@ -21,6 +21,7 @@ public class JtermApp extends Application {
     public void start(Stage stage) {
         PuttyLauncher.purgeTempFiles();
         AppSettings settings = AppSettings.load(AppPaths.settingsFile());
+        jterm.ui.UiTheme.install(settings);
         ProfileStore store = new ProfileStore(new Vault(AppPaths.profilesFile()));
 
         if (!openVault(store)) {
