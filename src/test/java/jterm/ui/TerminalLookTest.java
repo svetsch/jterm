@@ -40,6 +40,30 @@ class TerminalLookTest {
     }
 
     @Test
+    void clipboardBehaviourDefaultsToXtermAndProfilesOverride() {
+        AppSettings s = new AppSettings();
+        Profile p = new Profile();
+        TerminalLook xterm = TerminalLook.resolve(p, s);
+        assertTrue(xterm.copyOnSelect());
+        assertEquals(Profile.PasteButton.MIDDLE, xterm.pasteButton());
+        assertTrue(xterm.settingsProvider().copyOnSelect());
+        assertTrue(xterm.settingsProvider().pasteOnMiddleMouseClick());
+
+        p.copyOnSelect = Profile.Toggle.OFF;
+        p.pasteButton = Profile.PasteButton.RIGHT;
+        TerminalLook putty = TerminalLook.resolve(p, s);
+        assertFalse(putty.copyOnSelect());
+        assertEquals(Profile.PasteButton.RIGHT, putty.pasteButton());
+        assertFalse(putty.settingsProvider().pasteOnMiddleMouseClick(), "right-click paste is handled by jterm");
+
+        s.copyOnSelect = false;
+        s.pasteButton = Profile.PasteButton.MENU_ONLY;
+        TerminalLook menu = TerminalLook.resolve(new Profile(), s);
+        assertFalse(menu.copyOnSelect());
+        assertEquals(Profile.PasteButton.MENU_ONLY, menu.pasteButton());
+    }
+
+    @Test
     void unknownSchemeFallsBackToDefault() {
         AppSettings s = new AppSettings();
         s.terminalTheme = "does not exist";

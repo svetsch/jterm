@@ -142,6 +142,8 @@ public class ProfileEditor {
     private final ComboBox<String> fontFamily = editableCombo();
     private final Spinner<Integer> fontSize = new Spinner<>(0, 48, 0);
     private final ThemePreview themePreview = new ThemePreview();
+    private final ComboBox<Toggle> copyOnSelect = toggle();
+    private final ComboBox<Profile.PasteButton> pasteButton = combo(Profile.PasteButton.values());
     private final AppSettings appSettings;
 
     private Tab authTab;
@@ -378,6 +380,11 @@ public class ProfileEditor {
         fontSize.setEditable(true);
         f.row("Font size", fontSize, "0 = application default. Changes apply to newly opened tabs and reconnections.");
         f.row("Preview", themePreview);
+        f.section("Mouse and clipboard");
+        f.row("Copy on select", copyOnSelect,
+                "Yes = xterm style: selecting text (drag, double / triple click) copies it to the clipboard.");
+        f.row("Paste with", pasteButton,
+                "When a program uses the mouse (vim, htop...), hold Shift to select or paste.");
         f.section("Built-in terminal");
         terminalType.getItems().addAll("xterm-256color", "xterm", "vt100", "vt220", "linux", "ansi");
         f.row("Terminal type", terminalType);
@@ -580,6 +587,8 @@ public class ProfileEditor {
             fontFamily.setValue(p.fontFamily == null ? "" : p.fontFamily);
             fontFamily.getEditor().setText(p.fontFamily == null ? "" : p.fontFamily);
             fontSize.getValueFactory().setValue(Math.round(p.fontSize));
+            copyOnSelect.setValue(p.copyOnSelect == null ? Toggle.DEFAULT : p.copyOnSelect);
+            pasteButton.setValue(p.pasteButton == null ? Profile.PasteButton.DEFAULT : p.pasteButton);
             commands.setCommands(p.commands);
 
             for (TextInputControl c : List.of(port, proxyPort)) markError(c, false);
@@ -667,6 +676,8 @@ public class ProfileEditor {
         p.backgroundColor = overrideBg.isSelected() ? hex(background.getValue()) : "";
         p.fontFamily = comboText(fontFamily);
         p.fontSize = fontSize.getValue() == null ? 0 : fontSize.getValue();
+        p.copyOnSelect = copyOnSelect.getValue();
+        p.pasteButton = pasteButton.getValue();
         p.commands = commands.getCommands();
         return p;
     }
@@ -733,6 +744,8 @@ public class ProfileEditor {
         props.add(fontFamily.getEditor().textProperty());
         props.add(fontFamily.valueProperty());
         props.add(fontSize.valueProperty());
+        props.add(copyOnSelect.valueProperty());
+        props.add(pasteButton.valueProperty());
         // the preview follows every appearance change, also while loading
         for (Observable o : List.of(theme.valueProperty(), overrideFg.selectedProperty(), overrideBg.selectedProperty(),
                 foreground.valueProperty(), background.valueProperty(), fontFamily.getEditor().textProperty(),

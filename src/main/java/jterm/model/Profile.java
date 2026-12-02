@@ -133,6 +133,10 @@ public class Profile {
     public String backgroundColor = "";
     public String fontFamily = "";
     public float fontSize;
+    /** xterm: selecting text copies it to the clipboard. */
+    public Toggle copyOnSelect = Toggle.DEFAULT;
+    /** Mouse button that pastes the clipboard. */
+    public PasteButton pasteButton = PasteButton.DEFAULT;
 
     /** Predefined commands of this profile (global ones are kept in the vault). */
     public List<Command> commands = new ArrayList<>();
@@ -193,6 +197,25 @@ public class Profile {
         public final String label;
 
         RunMode(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    /** Which mouse click pastes the clipboard in a terminal tab. */
+    public enum PasteButton {
+        DEFAULT("Application default"),
+        MIDDLE("Middle click (xterm)"),
+        RIGHT("Right click (PuTTY), Shift+right click for the menu"),
+        MENU_ONLY("Context menu only");
+
+        public final String label;
+
+        PasteButton(String label) {
             this.label = label;
         }
 

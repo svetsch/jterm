@@ -144,7 +144,9 @@ public class TerminalTab {
         }
         connector = c;
         connected = true;
-        widget = new JediTermFxWidget(120, 32, TerminalLook.resolve(profile, settings).settingsProvider());
+        TerminalLook look = TerminalLook.resolve(profile, settings);
+        widget = new JediTermFxWidget(120, 32, look.settingsProvider());
+        if (look.pasteButton() == Profile.PasteButton.RIGHT) installRightClickPaste(widget);
         widget.setTtyConnector(c);
         widget.addListener(w -> Platform.runLater(() -> {
             if (connector == c) ended("Disconnected");
@@ -153,6 +155,21 @@ public class TerminalTab {
         root.setCenter(widget.getPane());
         setState("Connected", "connected");
         focus();
+    }
+
+    /** PuTTY behaviour: right click pastes the clipboard; Shift+right click still opens the menu. */
+    private static void installRightClickPaste(JediTermFxWidget w) {
+        w.getPane().addEventFilter(javafx.scene.input.MouseEvent.ANY, e -> {
+            if (e.getButton() != javafx.scene.input.MouseButton.SECONDARY || e.isShiftDown()) return;
+            if (e.getEventType() == javafx.scene.input.MouseEvent.MOUSE_CLICKED) {
+                w.getTerminalPanel().handlePaste();
+            }
+            if (e.getEventType() == javafx.scene.input.MouseEvent.MOUSE_PRESSED
+                    || e.getEventType() == javafx.scene.input.MouseEvent.MOUSE_RELEASED
+                    || e.getEventType() == javafx.scene.input.MouseEvent.MOUSE_CLICKED) {
+                e.consume();
+            }
+        });
     }
 
     private void failed(String message) {

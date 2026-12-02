@@ -21,6 +21,10 @@ public class AppSettings {
     public float terminalFontSize = 14;
     /** Default terminal colour scheme (profiles may override it). */
     public String terminalTheme = jterm.model.TerminalTheme.DEFAULT_NAME;
+    /** xterm-style: selecting text in a terminal copies it to the clipboard. */
+    public boolean copyOnSelect = true;
+    /** Mouse button that pastes in terminals (DEFAULT is treated as MIDDLE). */
+    public jterm.model.Profile.PasteButton pasteButton = jterm.model.Profile.PasteButton.MIDDLE;
     /** Light / dark application windows. */
     public UiTheme uiTheme = UiTheme.SYSTEM;
 

@@ -72,6 +72,23 @@ Values left empty or set to 0 use the application defaults.
 
 Built-in colour schemes: Campbell, PuTTY, Solarized Dark/Light, Dracula, Monokai, Nord, Gruvbox Dark, One Dark, Tango Light/Dark, Paper, Retro Green, Retro Amber. Appearance changes apply to newly opened tabs and reconnections.
 
+## Copy and paste
+
+By default jterm terminals copy and paste like xterm:
+
+- **Selecting text copies it.** Drag to select, double-click to select a word, or triple-click to select a line. The selection goes to the Windows clipboard, because Windows has no separate X11 selection.
+- **Middle click pastes.**
+
+In **Settings** you can switch off copy-on-select and choose which click pastes:
+
+- **Middle click** (xterm);
+- **Right click** (PuTTY; Shift+right click still opens the context menu);
+- **Context menu only**.
+
+Each profile can override both settings in its **Terminal & commands** tab. When a program uses the mouse (vim, htop, mc…), hold **Shift** to select or paste.
+
+## About
+
 **Help › About** shows the version, git commit (with `-dirty` if built with uncommitted changes), branch, commit and build times, and the Java/JavaFX versions. These values are captured at build time by `git-commit-id-maven-plugin`.
 
 ## Predefined commands and sudo

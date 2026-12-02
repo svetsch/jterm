@@ -13,7 +13,8 @@ import jterm.store.AppSettings;
 /**
  * The effective appearance of a terminal: the profile's choices, falling back to the application defaults.
  */
-public record TerminalLook(TerminalTheme theme, String fontFamily, float fontSize) {
+public record TerminalLook(TerminalTheme theme, String fontFamily, float fontSize, boolean copyOnSelect,
+                           Profile.PasteButton pasteButton) {
 
     public static final String DEFAULT_FONT = "Consolas";
 
@@ -27,7 +28,12 @@ public record TerminalLook(TerminalTheme theme, String fontFamily, float fontSiz
         String font = p != null && p.fontFamily != null && !p.fontFamily.isBlank() ? p.fontFamily.trim()
                 : s.terminalFont == null || s.terminalFont.isBlank() ? DEFAULT_FONT : s.terminalFont.trim();
         float size = p != null && p.fontSize >= 6 ? p.fontSize : s.terminalFontSize >= 6 ? s.terminalFontSize : 14;
-        return new TerminalLook(theme, font, size);
+        boolean copy = p != null && p.copyOnSelect != Profile.Toggle.DEFAULT
+                ? p.copyOnSelect == Profile.Toggle.ON : s.copyOnSelect;
+        Profile.PasteButton paste = p != null && p.pasteButton != null && p.pasteButton != Profile.PasteButton.DEFAULT
+                ? p.pasteButton : s.pasteButton == null || s.pasteButton == Profile.PasteButton.DEFAULT
+                ? Profile.PasteButton.MIDDLE : s.pasteButton;
+        return new TerminalLook(theme, font, size, copy, paste);
     }
 
     public Font font() {
@@ -57,6 +63,8 @@ public record TerminalLook(TerminalTheme theme, String fontFamily, float fontSiz
         TextStyle selection = new TextStyle(fg, rgb(t.selectionBackground()));
         Font font = font();
         float size = fontSize;
+        boolean copy = copyOnSelect;
+        boolean middlePaste = pasteButton == Profile.PasteButton.MIDDLE;
         return new DefaultSettingsProvider() {
             @Override
             public ColorPalette getTerminalColorPalette() {
@@ -96,6 +104,16 @@ public record TerminalLook(TerminalTheme theme, String fontFamily, float fontSiz
             @Override
             public float getTerminalFontSize() {
                 return size;
+            }
+
+            @Override
+            public boolean copyOnSelect() {
+                return copy;
+            }
+
+            @Override
+            public boolean pasteOnMiddleMouseClick() {
+                return middlePaste;
             }
         };
     }

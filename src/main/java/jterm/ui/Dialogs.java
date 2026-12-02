@@ -133,6 +133,13 @@ final class Dialogs {
                 .observableArrayList(jterm.model.TerminalTheme.BUILT_IN.stream().map(jterm.model.TerminalTheme::name).toList()));
         termTheme.setValue(jterm.model.TerminalTheme.findOrDefault(s.terminalTheme).name());
         ThemePreview preview = new ThemePreview();
+        CheckBox copyOnSelect = new CheckBox("Copy selected text to the clipboard (xterm)");
+        copyOnSelect.setSelected(s.copyOnSelect);
+        javafx.scene.control.ComboBox<jterm.model.Profile.PasteButton> pasteButton = new javafx.scene.control.ComboBox<>(
+                FXCollections.observableArrayList(jterm.model.Profile.PasteButton.MIDDLE,
+                        jterm.model.Profile.PasteButton.RIGHT, jterm.model.Profile.PasteButton.MENU_ONLY));
+        pasteButton.setValue(s.pasteButton == null || s.pasteButton == jterm.model.Profile.PasteButton.DEFAULT
+                ? jterm.model.Profile.PasteButton.MIDDLE : s.pasteButton);
         Runnable updatePreview = () -> {
             AppSettings tmp = new AppSettings();
             tmp.terminalTheme = termTheme.getValue();
@@ -157,6 +164,8 @@ final class Dialogs {
         f.row("Font", font);
         f.row("Font size", fontSize, "Profiles can override these; changes apply to newly opened tabs.");
         f.row("Preview", preview);
+        f.row("Copy on select", copyOnSelect, "Selecting text (drag, double / triple click) copies it.");
+        f.row("Paste with", pasteButton, "Profiles can override both. Hold Shift when a program uses the mouse.");
         f.section("PuTTY");
         f.row("putty.exe", new VBox(3, puttyRow, detected));
         f.row("Temporary file lifetime (s)", lifetime,
@@ -177,6 +186,8 @@ final class Dialogs {
         s.terminalFontSize = fontSize.getValue();
         s.terminalTheme = termTheme.getValue();
         s.uiTheme = uiTheme.getValue();
+        s.copyOnSelect = copyOnSelect.isSelected();
+        s.pasteButton = pasteButton.getValue();
         s.tempFileLifetimeSeconds = lifetime.getValue();
         if (!prefix.getText().isBlank()) s.generatedSessionPrefix = prefix.getText();
         return true;
