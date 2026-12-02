@@ -20,6 +20,7 @@ public class JtermApp extends Application {
     @Override
     public void start(Stage stage) {
         PuttyLauncher.purgeTempFiles();
+        jterm.ui.FilePanel.purgeTransfers();
         AppSettings settings = AppSettings.load(AppPaths.settingsFile());
         jterm.ui.UiTheme.install(settings);
         ProfileStore store = new ProfileStore(new Vault(AppPaths.profilesFile()));
@@ -62,6 +63,7 @@ public class JtermApp extends Application {
     @Override
     public void stop() {
         PuttyLauncher.purgeTempFiles();
+        jterm.ui.FilePanel.purgeTransfers();
     }
 
     public static void main(String[] args) {

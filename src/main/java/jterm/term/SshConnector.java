@@ -91,6 +91,11 @@ public class SshConnector extends Connector {
         setStreams(input, output);
     }
 
+    /** The authenticated session to the target host once {@link #open()} succeeded (for SFTP / scp), else null. */
+    public Session session() {
+        return sessions.isEmpty() ? null : sessions.get(sessions.size() - 1);
+    }
+
     private String terminalType() {
         return profile.terminalType == null || profile.terminalType.isBlank() ? "xterm-256color" : profile.terminalType;
     }

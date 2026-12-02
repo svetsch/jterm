@@ -47,6 +47,15 @@ public class AppSettings {
     public double windowWidth = 1280;
     public double windowHeight = 820;
     public double dividerPosition = 0.27;
+    /** The profile tree on the left is shown (it can be collapsed to give the terminals the whole width). */
+    public boolean showProfiles = true;
+    /** Size of the profile / group editor dialog. */
+    public double editorWidth = 980;
+    public double editorHeight = 700;
+    /** The remote file panel is shown under the profile list. */
+    public boolean showFiles;
+    /** Height share of the profile list when the file panel is shown under it. */
+    public double filesDividerPosition = 0.5;
 
     public static AppSettings load(Path file) {
         try {

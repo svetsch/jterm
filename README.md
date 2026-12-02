@@ -26,7 +26,7 @@ mvn -Pnative package
 The `native` profile runs `jpackage` from the JDK and produces two outputs:
 
 - `target\dist\jterm\jterm.exe`: a self-contained app folder (about 100 MB). It has its own trimmed Java runtime, so it runs on machines without Java.
-- `target\dist\jterm-1.0.0-windows-x64.zip`: the same folder, zipped for distribution.
+- `target\dist\jterm-1.1.0-windows-x64.zip`: the same folder, zipped for distribution.
 
 To build a Windows installer instead (Start-menu entry, desktop shortcut, per-user install), install the [WiX Toolset](https://wixtoolset.org/) and run:
 
@@ -48,6 +48,8 @@ To use another data folder, start jterm with `-Djterm.home=<dir>`.
 
 ## Profiles
 
+Double-click a profile (or select it and press Enter) to connect. To change a profile or a group, select it and press **F2**, or use **Profile › Edit...** or right-click › **Edit...**: it opens in a dialog, and **Save** stores it. **New profile**, **New group** and **Duplicate** (in the **File** and **Profile** menus and the right-click menu) open the same dialog; nothing is created if you cancel. The tab bar only holds connections, and the window has no toolbar: every action is in the menus.
+
 - **Session**: connection type (SSH, bare ssh-connection, Telnet, Rlogin, SUPDUP, Raw, Serial), host, port and user. A *base PuTTY session* can be loaded first, so a profile inherits its colours, fonts and other settings.
 - **Authentication**: password, private key (.ppk/OpenSSH), certificate, Pageant, keyboard-interactive, TIS, GSSAPI/Kerberos (auth, kex, delegation), username changes, bypass auth, no-trivial-auth, auth plugin.
 - **SSH**: protocol version, IPv4/IPv6, compression, connection sharing, pty, `-N`, remote command, agent and X11 forwarding, L/R/D tunnels, logical host name, pinned host keys.
@@ -57,7 +59,7 @@ To use another data folder, start jterm with `-Djterm.home=<dir>`.
 
 ## Groups and inheritance
 
-Profiles are organised in a tree of groups (**New group**, Ctrl+G). Drag profiles and groups in the tree to move them, or choose the group in the **Session** tab. Deleting a group moves its content to the parent group.
+Profiles are organised in a tree of groups (**File › New group**, Ctrl+Shift+G). Drag profiles and groups in the tree to move them, or choose the group in the **Session** tab. Deleting a group moves its content to the parent group.
 
 A group has the same tabs as a profile, and **every option set in a group is the default of the profiles and sub-groups inside it**:
 
@@ -100,12 +102,37 @@ Values left empty or set to 0 use the application defaults.
 
 Built-in colour schemes: Campbell, PuTTY, Solarized Dark/Light, Dracula, Monokai, Nord, Gruvbox Dark, One Dark, Tango Light/Dark, Paper, Retro Green, Retro Amber. Appearance changes apply to newly opened tabs and reconnections.
 
+## Layout
+
+The left column holds the profile list and, under it, the file panel of the selected connection tab. Drag the divider between them to resize.
+
+- **View › Profile list** (Ctrl+Shift+B) shows or hides the profile list. Ctrl+Shift+F opens it again on the search field.
+- The file panel follows the selected tab. It shows the files of the selected SSH connection, and closes when another kind of tab is selected, when the connection is disconnected, or when its tab is closed. **View › File panel** (Ctrl+Shift+E) hides or shows it meanwhile.
+
+With both hidden, the terminals use the whole width. jterm remembers the layout.
+
+## Remote files
+
+The file panel under the profile list shows the files of the selected SSH connection tab. It opens as soon as an SSH connection starts, switches when you select another connection tab, and closes when the connection ends or its tab is closed. Each tab keeps its own folder. The panel reuses the tab's connection, so there is no second login, and it works through jump hosts.
+
+- **Browsing:** double-click a folder to open it; **↑** goes to the parent, **⌂** to the home folder; you can also type a path. Double-clicking a file opens a local copy with its Windows program. Changes to that copy are not uploaded.
+- **Upload:** drop files or folders from Windows Explorer onto the panel, or onto a folder in it, or use **Upload...**.
+- **Download:** drag files or folders out of the panel to Explorer or the desktop, or use **Download...**.
+  - Dragging out downloads the selection first, and the window waits until it is done.
+  - Selections over 200 MB must use **Download...**.
+- **Right-click** a file or folder to rename, delete, create a folder or copy its path.
+- Transfers show their progress and can be cancelled.
+
+jterm uses SFTP. When the server has no SFTP subsystem, it falls back to scp for transfers, and to `ls`, `mkdir`, `rm` and `mv` for browsing. The status line shows which one is in use.
+
 ## Connection tabs
 
 Drag connection tabs to reorder them. Right-click a tab for:
 
+- **Commands**: the profile's, its groups' and the global predefined commands;
 - **Duplicate connection**: opens a second connection with the same profile, right after the tab;
-- **Reconnect** and **Disconnect**;
+- **Restart connection** (closes the connection and opens it again), or **Reconnect** when it is closed;
+- **Disconnect**;
 - **Close** and **Close other connections**.
 
 ## Copy and paste
@@ -129,7 +156,7 @@ Each profile can override both settings in its **Terminal & commands** tab. When
 
 ## Predefined commands and sudo
 
-You can define commands per profile, or globally (**Tools › Global commands**). Send them from a terminal tab's **Commands** menu.
+You can define commands per profile, or globally (**Tools › Global commands**). Send them from the **Commands** submenu of a connection tab's right-click menu. Commands marked **Show as a button** also get a button in the tab's toolbar.
 
 A command marked **Auto password** arms a one-shot watcher: the next password prompt that appears within the timeout gets the profile's sudo password (or its login password) followed by Enter. The prompt pattern is a regex; the default matches `[sudo] password for …:` and `Password:`.
 

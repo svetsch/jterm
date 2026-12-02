@@ -40,11 +40,18 @@ public class TerminalTab {
     private final BorderPane root = new BorderPane();
     private final Label status = new Label();
     private final Circle light = new Circle(5);
-    private final MenuButton commandsButton = new MenuButton("Commands");
     /** Buttons of the commands marked "show as a button". */
     private final HBox commandButtons = new HBox(4);
     private final Button reconnect = new Button("Reconnect");
     private final Button disconnect = new Button("Disconnect");
+    /** Shows the remote files next to the terminal (SSH only). */
+    /** Called when an SSH connection is up and its files can be browsed. */
+    private Runnable onFilesAvailable = () -> {
+    };
+    /** Called when the connection ends (disconnect, failure, server closing it, tab closed). */
+    private Runnable onFilesGone = () -> {
+    };
+    private final FilePanel files;
 
     private final String profileId;
     private final Function<String, Profile> profileLookup;
@@ -73,6 +80,7 @@ public class TerminalTab {
         this.settings = settings;
         this.knownHosts = knownHosts;
         this.owner = owner;
+        this.files = new FilePanel(owner);
 
         tab.setText(profile.name);
         tab.setGraphic(light);
@@ -80,13 +88,12 @@ public class TerminalTab {
         tab.setTooltip(new Tooltip(describe(profile)));
         tab.setOnClosed(e -> close());
 
-        commandsButton.setOnShowing(e -> fillCommands());
         refreshCommandButtons();
         reconnect.setOnAction(e -> connect());
         disconnect.setOnAction(e -> disconnect());
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        ToolBar bar = new ToolBar(commandsButton, commandButtons, spacer, status, reconnect, disconnect);
+        ToolBar bar = new ToolBar(commandButtons, spacer, status, reconnect, disconnect);
         bar.getStyleClass().add("terminal-toolbar");
         root.setTop(bar);
     }
@@ -116,6 +123,9 @@ public class TerminalTab {
         tab.setText(profile.name);
         refreshCommandButtons();
         Profile effective = resolver.apply(profile);
+        boolean ssh = effective.protocol == Profile.Protocol.SSH;
+        files.setTitle(profile.name);
+        files.setUnavailable(ssh ? null : "No file access for " + effective.protocol.label + " connections");
         setState("Connecting to " + describe(effective) + "...", "connecting");
         Label waiting = new Label("Connecting to " + describe(effective) + "...");
         waiting.getStyleClass().add("terminal-message");
@@ -157,6 +167,10 @@ public class TerminalTab {
             if (connector == c) ended("Disconnected");
         }));
         widget.start();
+        if (c instanceof jterm.term.SshConnector ssh) {
+            files.setSession(ssh.session());
+            onFilesAvailable.run();
+        }
         root.setCenter(widget.getPane());
         setState("Connected", "connected");
         focus();
@@ -194,6 +208,8 @@ public class TerminalTab {
     }
 
     private void ended(String message) {
+        files.setSession(null);
+        onFilesGone.run();
         connected = false;
         setState(message, "disconnected");
         reconnect.setDisable(false);
@@ -208,9 +224,32 @@ public class TerminalTab {
     /** Called when the tab is closed. */
     public void close() {
         closeConnection();
+        files.close();
+    }
+
+    /** The remote files of this connection (shown by the main window under the profile list). */
+    FilePanel files() {
+        return files;
+    }
+
+    /** @param r run when an SSH connection is up (the main window then shows the file panel) */
+    void onFilesAvailable(Runnable r) {
+        onFilesAvailable = r;
+    }
+
+    /** @param r run when the connection ends (the main window then closes the file panel) */
+    void onFilesGone(Runnable r) {
+        onFilesGone = r;
+    }
+
+    /** Connected over SSH: its files can be browsed. */
+    boolean hasFiles() {
+        return connected && connector instanceof jterm.term.SshConnector;
     }
 
     private void closeConnection() {
+        boolean had = connector != null;
+        files.setSession(null);
         Connector c = connector;
         JediTermFxWidget w = widget;
         connector = null;
@@ -224,6 +263,7 @@ public class TerminalTab {
                 // already stopped
             }
         }
+        if (had) onFilesGone.run();
     }
 
     public void focus() {
@@ -256,18 +296,20 @@ public class TerminalTab {
         }
     }
 
-    private void fillCommands() {
-        commandsButton.getItems().clear();
+    /** Menu entries of the profile's and the global commands (for the tab's right-click menu). */
+    List<MenuItem> commandMenuItems() {
+        List<MenuItem> items = new java.util.ArrayList<>();
         List<Command> own = ownCommands();
-        for (Command c : own) commandsButton.getItems().add(item(c));
+        for (Command c : own) items.add(item(c));
         List<Command> global = globalCommands.get();
-        if (!own.isEmpty() && !global.isEmpty()) commandsButton.getItems().add(new SeparatorMenuItem());
-        for (Command c : global) commandsButton.getItems().add(item(c));
-        if (commandsButton.getItems().isEmpty()) {
+        if (!own.isEmpty() && !global.isEmpty()) items.add(new SeparatorMenuItem());
+        for (Command c : global) items.add(item(c));
+        if (items.isEmpty()) {
             MenuItem none = new MenuItem("No commands: add them in the profile or in Tools > Global commands");
             none.setDisable(true);
-            commandsButton.getItems().add(none);
+            items.add(none);
         }
+        return items;
     }
 
     private MenuItem item(Command c) {
@@ -303,7 +345,6 @@ public class TerminalTab {
         status.setText(text);
         light.getStyleClass().setAll("state-light", "state-" + state);
         boolean on = "connected".equals(state);
-        commandsButton.setDisable(!on);
         commandButtons.getChildren().forEach(b -> b.setDisable(!on));
     }
 

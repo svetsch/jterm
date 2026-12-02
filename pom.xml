@@ -6,7 +6,7 @@
 
     <groupId>jterm</groupId>
     <artifactId>jterm</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
     <name>jterm - terminal and PuTTY connection manager</name>
 
     <properties>
@@ -16,6 +16,7 @@
         <jackson.version>2.18.2</jackson.version>
         <jna.version>5.15.0</jna.version>
         <junit.version>5.11.3</junit.version>
+        <sshd.version>2.14.0</sshd.version>
         <jeditermfx.version>1.1.0</jeditermfx.version>
         <jsch.version>0.2.25</jsch.version>
         <commons-net.version>3.13.0</commons-net.version>
@@ -102,6 +103,25 @@
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
             <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- In-process SSH server (SFTP and scp) for the remote file tests -->
+        <dependency>
+            <groupId>org.apache.sshd</groupId>
+            <artifactId>sshd-core</artifactId>
+            <version>${sshd.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.sshd</groupId>
+            <artifactId>sshd-sftp</artifactId>
+            <version>${sshd.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.sshd</groupId>
+            <artifactId>sshd-scp</artifactId>
+            <version>${sshd.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -233,7 +253,7 @@
             <properties>
                 <jpackage.type>app-image</jpackage.type>
                 <!-- numeric version required by Windows installers -->
-                <native.version>1.0.0</native.version>
+                <native.version>1.1.0</native.version>
                 <native.vendor>jterm</native.vendor>
                 <!--
                     JDK modules of the bundled runtime: from `jdeps \-\-print-module-deps` on target/jterm.jar, plus modules
