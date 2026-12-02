@@ -5,6 +5,32 @@ Connection manager for Windows, built with OpenJFX 21.0.12. Each saved profile o
 - **in a jterm terminal tab**, with no PuTTY needed. Supports SSH, Telnet, Rlogin, Raw and Serial.
 - **in a PuTTY window**. Supports every PuTTY 0.84 connection type and option.
 
+![jterm main window: profile groups, an SSH terminal tab and the remote file panel](docs/screenshots/main-window.png)
+
+![Editing a profile: options left empty are inherited from its groups](docs/screenshots/edit-profile.png)
+
+## Download
+
+Each [release](https://github.com/svetsch/jterm/releases) has these files:
+
+- `jterm-<version>-windows-x64.msi`: an installer. It installs per user, with a Start-menu entry and a desktop shortcut, and needs no administrator rights.
+- `jterm-<version>-windows-x64.zip`: the same app as a folder. Unzip it and run `jterm\jterm.exe`.
+- `jterm-<version>.jar`: the runnable jar, for a machine with Java 21 (`java -jar jterm-<version>.jar`).
+- `SHA256SUMS.txt`: the checksum of each file.
+
+The installer and the zip include their own Java runtime.
+
+The [Release workflow](.github/workflows/release.yml) builds the release files on GitHub Actions. To publish a version:
+
+1. Set the version in `pom.xml`, in both `<version>` and `native.version`.
+2. Commit, then push a tag that matches it:
+
+   ```powershell
+   git tag -a v1.2.0 -m "jterm 1.2.0"; git push origin v1.2.0
+   ```
+
+The workflow runs the tests, builds the files and attaches them to the GitHub release of that tag. It creates the release if there isn't one. It stops if the tag does not match the pom version. You can also run it by hand under **Actions › Release › Run workflow**. That only builds the files and offers them as a download from the run; nothing is published.
+
 ## Build and run
 
 Requires JDK 21 and Maven.

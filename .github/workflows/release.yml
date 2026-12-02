@@ -1,0 +1,110 @@
+# Builds the release files of jterm on Windows:
+#   jterm-<version>.jar                  runnable jar (needs Java 21)
+#   jterm-<version>-windows-x64.zip      app folder with its own Java runtime
+#   jterm-<version>-windows-x64.msi      per-user installer
+#   SHA256SUMS.txt
+#
+# Pushing a tag vX.Y.Z publishes them as the GitHub release of that tag (the tag must match the pom version).
+# Running the workflow by hand (Actions > Release > Run workflow) only builds them, as a downloadable artifact.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # full history so Help > About shows the right commit and branch
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Read the version
+        id: version
+        run: |
+          $version = mvn -B -q help:evaluate "-Dexpression=project.version" -DforceStdout
+          $native = mvn -B -q -Pnative help:evaluate "-Dexpression=native.version" -DforceStdout
+          if ($version -ne $native) {
+            throw "pom.xml: version $version and native.version $native differ"
+          }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "tag $env:GITHUB_REF_NAME does not match the pom version $version (expected v$version)"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "jterm $version"
+
+      - name: Install WiX Toolset 3 (for the .msi)
+        run: |
+          if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
+            $bin = Get-ChildItem "${env:ProgramFiles(x86)}\WiX Toolset v3*\bin" -Directory -ErrorAction SilentlyContinue |
+              Select-Object -Last 1
+            if (-not $bin) {
+              choco install wixtoolset --no-progress -y
+              $bin = Get-ChildItem "${env:ProgramFiles(x86)}\WiX Toolset v3*\bin" -Directory | Select-Object -Last 1
+            }
+            $bin.FullName >> $env:GITHUB_PATH
+          }
+
+      - name: Build the jar and the app folder (runs the tests)
+        run: mvn -B -Pnative package
+
+      - name: Collect the jar and the zip
+        run: |
+          $v = '${{ steps.version.outputs.version }}'
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item target\jterm.jar "release\jterm-$v.jar"
+          Copy-Item "target\dist\jterm-$v-windows-x64.zip" release\
+
+      # a second packaging run: the native profile clears target\dist first
+      - name: Build the installer
+        run: mvn -B -Pnative package -DskipTests "-Djpackage.type=msi"
+
+      - name: Collect the installer and the checksums
+        run: |
+          $v = '${{ steps.version.outputs.version }}'
+          Copy-Item "target\dist\jterm-$v.msi" "release\jterm-$v-windows-x64.msi"
+          Get-ChildItem release -File | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content -Encoding ascii release\SHA256SUMS.txt
+          Get-ChildItem release | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: jterm-${{ steps.version.outputs.version }}
+          path: release/*
+          if-no-files-found: error
+
+      - name: Publish the GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $files = Get-ChildItem release -File | ForEach-Object FullName
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            # the release already exists (created by hand): replace its files
+            gh release upload $tag @files --clobber --repo $env:GITHUB_REPOSITORY
+          } else {
+            gh release create $tag @files --title "jterm $($tag.TrimStart('v'))" --generate-notes --verify-tag --repo $env:GITHUB_REPOSITORY
+          }
+          if ($LASTEXITCODE -ne 0) { throw "gh release failed ($LASTEXITCODE)" }
