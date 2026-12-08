@@ -52,7 +52,7 @@ mvn -Pnative package
 The `native` profile runs `jpackage` from the JDK and produces two outputs:
 
 - `target\dist\jterm\jterm.exe`: a self-contained app folder (about 100 MB). It has its own trimmed Java runtime, so it runs on machines without Java.
-- `target\dist\jterm-1.1.1-windows-x64.zip`: the same folder, zipped for distribution.
+- `target\dist\jterm-1.2.0-windows-x64.zip`: the same folder, zipped for distribution.
 
 To build a Windows installer instead (Start-menu entry, desktop shortcut, per-user install), install the [WiX Toolset](https://wixtoolset.org/) and run:
 
@@ -132,10 +132,32 @@ Built-in colour schemes: Campbell, PuTTY, Solarized Dark/Light, Dracula, Monokai
 
 The left column holds the profile list and, under it, the file panel of the selected connection tab. Drag the divider between them to resize.
 
+- **View › Collapse side bar** (Ctrl+Shift+L), or the **«** button next to the search field, folds the whole left column into a thin strip. Click the strip or its **»** button, or press Ctrl+Shift+L again, to bring it back at the same width.
 - **View › Profile list** (Ctrl+Shift+B) shows or hides the profile list. Ctrl+Shift+F opens it again on the search field.
 - The file panel follows the selected tab. It shows the files of the selected SSH connection, and closes when another kind of tab is selected, when the connection is disconnected, or when its tab is closed. **View › File panel** (Ctrl+Shift+E) hides or shows it meanwhile.
 
 With both hidden, the terminals use the whole width. jterm remembers the layout.
+
+### Split view
+
+To see several connections at once, split the tab area into panes, side by side or one above the other:
+
+- Right-click a tab › **Split view › Split right** or **Split down** moves it to a new pane to the right of its pane or under it. **Move to next pane** moves it to an existing pane.
+- **View › Tile all connections** (Ctrl+Shift+T) gives each connection its own pane, in a grid.
+- **View › Merge all panes** (Ctrl+Shift+M) puts every tab back in one pane.
+- **View › Next pane** (F6) moves the keyboard focus to the next pane.
+
+New connections open in the active pane: the one last clicked, outlined in blue. The file panel and the status bar follow the selected tab of the active pane. A pane goes away when its last tab is closed. Drag the dividers between panes to resize them.
+
+### Host statistics
+
+**View › Host statistics** (also in **File › Settings...**) shows a small widget with the CPU, memory and root disk use, and the disk (IO) and network transfer rates of the host. Hover over it for details: I/O wait, load average, sizes. It can be shown:
+
+- **In the connection toolbar** of every SSH tab;
+- **In the status bar**, for the selected tab of the active pane;
+- or not at all (**Off**, the default).
+
+It works for SSH connections to Linux hosts. jterm runs one small `sh` loop on the host that reads `/proc` and `df` every few seconds (**Refresh every** in Settings). The loop runs in a channel of the tab's connection, so there is no second login, and it stops when the connection closes. On hosts without `/proc` the widget shows "Host stats n/a".
 
 ## Remote files
 
@@ -157,6 +179,7 @@ Drag connection tabs to reorder them. Right-click a tab for:
 
 - **Commands**: the profile's, its groups' and the global predefined commands;
 - **Duplicate connection**: opens a second connection with the same profile, right after the tab;
+- **Split view**: split right or down, move to the next pane, tile all connections, merge all panes (see [Split view](#split-view));
 - **Restart connection** (closes the connection and opens it again), or **Reconnect** when it is closed;
 - **Disconnect**;
 - **Close** and **Close other connections**.

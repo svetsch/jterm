@@ -56,6 +56,28 @@ public class AppSettings {
     public boolean showFiles;
     /** Height share of the profile list when the file panel is shown under it. */
     public double filesDividerPosition = 0.5;
+    /** The whole left column (profile list and file panel) is folded away to give the terminals the full width. */
+    public boolean sidebarCollapsed;
+
+    /** Where the CPU / memory / disk / IO widget of SSH connections is shown. */
+    public StatsPlacement statsPlacement = StatsPlacement.OFF;
+    /** Seconds between two readings of a host's statistics. */
+    public int statsIntervalSeconds = 3;
+
+    public enum StatsPlacement {
+        OFF("Off"), TOOLBAR("In the connection toolbar"), STATUS_BAR("In the status bar");
+
+        public final String label;
+
+        StatsPlacement(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
 
     public static AppSettings load(Path file) {
         try {

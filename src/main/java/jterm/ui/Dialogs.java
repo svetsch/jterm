@@ -166,6 +166,15 @@ final class Dialogs {
         f.row("Preview", preview);
         f.row("Copy on select", copyOnSelect, "Selecting text (drag, double / triple click) copies it.");
         f.row("Paste with", pasteButton, "Profiles can override both. Hold Shift when a program uses the mouse.");
+        javafx.scene.control.ComboBox<AppSettings.StatsPlacement> statsPlacement = new javafx.scene.control.ComboBox<>(
+                FXCollections.observableArrayList(AppSettings.StatsPlacement.values()));
+        statsPlacement.setValue(s.statsPlacement == null ? AppSettings.StatsPlacement.OFF : s.statsPlacement);
+        Spinner<Integer> statsInterval = new Spinner<>(1, 60, Math.max(1, s.statsIntervalSeconds));
+        statsInterval.setEditable(true);
+        f.section("Host statistics");
+        f.row("Show CPU, memory, disk, IO", statsPlacement, "For SSH connections to Linux hosts. jterm runs a small "
+                + "loop reading /proc on the host, in a channel of the connection, while it is open.");
+        f.row("Refresh every (s)", statsInterval);
         f.section("PuTTY");
         f.row("putty.exe", new VBox(3, puttyRow, detected));
         f.row("Temporary file lifetime (s)", lifetime,
@@ -189,6 +198,8 @@ final class Dialogs {
         s.copyOnSelect = copyOnSelect.isSelected();
         s.pasteButton = pasteButton.getValue();
         s.tempFileLifetimeSeconds = lifetime.getValue();
+        s.statsPlacement = statsPlacement.getValue();
+        s.statsIntervalSeconds = statsInterval.getValue();
         if (!prefix.getText().isBlank()) s.generatedSessionPrefix = prefix.getText();
         return true;
     }

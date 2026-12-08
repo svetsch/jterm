@@ -29,9 +29,46 @@ public final class TestSshServer implements AutoCloseable {
     public static final String USER = "test";
     public static final String PASSWORD = "secret";
 
+    /** What the host statistics loop prints on a Linux host: two samples, then (unlike the real loop) it ends. */
+    public static final String LINUX_STATS = """
+            @s
+            cpu  100 0 0 900 0 0 0 0 0 0
+            @m
+            MemTotal:       16000000 kB
+            MemAvailable:    4000000 kB
+            @d
+               8       0 sda 100 0 0 0 50 0 0 0 0 0 0
+            @f
+            /dev/sda1        102400000 51200000  51200000      50% /
+            @n
+              eth0: 1000 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0
+            @l
+            0.52 0.58 0.59 1/389 12345
+            @e
+            @s
+            cpu  200 0 0 1100 100 0 0 0 0 0
+            @m
+            MemTotal:       16000000 kB
+            MemAvailable:    4000000 kB
+            @d
+               8       0 sda 100 0 4096 0 50 0 2048 0 0 0 0
+            @f
+            /dev/sda1        102400000 51200000  51200000      50% /
+            @n
+              eth0: 5000 0 0 0 0 0 0 0 4000 0 0 0 0 0 0 0
+            @l
+            0.60 0.58 0.59 1/389 12345
+            @e
+            """;
+
     private final SshServer server;
 
     public TestSshServer(Path root, Path hostKey, boolean sftp) throws IOException {
+        this(root, hostKey, sftp, null);
+    }
+
+    /** @param stats what the host statistics command prints; null: the command is not supported (not Linux) */
+    public TestSshServer(Path root, Path hostKey, boolean sftp, String stats) throws IOException {
         server = SshServer.setUpDefaultServer();
         server.setHost("127.0.0.1");
         server.setPort(0);
@@ -40,7 +77,8 @@ public final class TestSshServer implements AutoCloseable {
         server.setFileSystemFactory(new VirtualFileSystemFactory(root));
         if (sftp) server.setSubsystemFactories(List.of(new SftpSubsystemFactory()));
         server.setCommandFactory(new ScpCommandFactory.Builder()
-                .withDelegate((channel, command) -> new Fixed(command.strip().equals("pwd") ? "/\n" : null))
+                .withDelegate((channel, command) -> new Fixed(command.strip().equals("pwd") ? "/\n"
+                        : command.contains("/proc/stat") ? stats : null))
                 .build());
         server.setShellFactory(channel -> new Fixed("$ "));
         server.start();

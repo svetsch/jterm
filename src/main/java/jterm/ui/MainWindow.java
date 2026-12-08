@@ -89,8 +89,10 @@ public class MainWindow {
 
     private final TreeView<Object> tree = new TreeView<>();
     private final TextField search = new TextField();
-    private final TabPane workspace = new TabPane();
+    private final Workspace workspace = new Workspace();
     private final Label status = new Label();
+    /** Holds the selected connection's host statistics when they are shown in the status bar. */
+    private final HBox statusStats = new HBox();
     private final List<TerminalTab> terminals = new ArrayList<>();
 
     /** Set while the editor dialog is open: refreshes its title and PuTTY command line preview. */
@@ -110,6 +112,11 @@ public class MainWindow {
     private final javafx.scene.control.CheckMenuItem showFilesItem = new javafx.scene.control.CheckMenuItem("File panel");
     private final javafx.scene.control.CheckMenuItem showProfilesItem = new javafx.scene.control.CheckMenuItem("Profile list");
     private final javafx.beans.property.BooleanProperty showProfiles = new javafx.beans.property.SimpleBooleanProperty(true);
+    /** The whole left column is folded away; a thin strip with a button brings it back. */
+    private final javafx.beans.property.BooleanProperty sidebarCollapsed = new javafx.beans.property.SimpleBooleanProperty();
+    private final javafx.scene.control.CheckMenuItem collapseItem = new javafx.scene.control.CheckMenuItem("Collapse side bar");
+    private final VBox rail = new VBox();
+    private final javafx.scene.control.ToggleGroup statsGroup = new javafx.scene.control.ToggleGroup();
 
     public MainWindow(Stage stage, ProfileStore store, AppSettings settings, SessionStore sessions) {
         this.stage = stage;
@@ -141,23 +148,27 @@ public class MainWindow {
             if (e.getCode() == KeyCode.F2) editSelected();
         });
         tree.setContextMenu(treeMenu());
-        VBox left = new VBox(6, search, tree);
+        Button collapse = new Button("«");
+        collapse.getStyleClass().add("sidebar-toggle");
+        collapse.setFocusTraversable(false);
+        collapse.setTooltip(new Tooltip("Collapse the side bar (Ctrl+Shift+L)"));
+        collapse.setOnAction(e -> sidebarCollapsed.set(true));
+        HBox searchRow = new HBox(4, search, collapse);
+        HBox.setHgrow(search, Priority.ALWAYS);
+        VBox left = new VBox(6, searchRow, tree);
         left.setPadding(new Insets(6));
         VBox.setVgrow(tree, Priority.ALWAYS);
 
-        // right: the connection tabs only (profiles and groups are edited in a dialog)
-        workspace.setTabClosingPolicy(TabPane.TabClosingPolicy.ALL_TABS);
-        // connection tabs can be dragged to another position
-        workspace.setTabDragPolicy(TabPane.TabDragPolicy.REORDER);
+        // right: the connection tabs only (profiles and groups are edited in a dialog), in one or more panes
         Label hint = new Label("No connection open.\n\nDouble-click a profile, or select it and press Enter, to "
                 + "connect.\nF2 or right-click › Edit... changes a profile or a group.");
         hint.getStyleClass().add("help-text");
         hint.setWrapText(true);
         hint.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
-        hint.visibleProperty().bind(Bindings.isEmpty(workspace.getTabs()));
-        workspace.visibleProperty().bind(Bindings.isNotEmpty(workspace.getTabs()));
-        javafx.scene.layout.StackPane workspaceArea = new javafx.scene.layout.StackPane(hint, workspace);
-        workspace.getSelectionModel().selectedItemProperty().addListener((o, a, b) -> {
+        hint.visibleProperty().bind(workspace.emptyProperty());
+        workspace.node().visibleProperty().bind(workspace.emptyProperty().not());
+        javafx.scene.layout.StackPane workspaceArea = new javafx.scene.layout.StackPane(hint, workspace.node());
+        workspace.selectedTabProperty().addListener((o, a, b) -> {
             terminals.stream().filter(t -> t.tab() == b).findFirst().ifPresent(TerminalTab::focus);
             syncFilesPanel();
         });
@@ -177,7 +188,26 @@ public class MainWindow {
         showFilesItem.selectedProperty().bindBidirectional(showFiles);
         showProfiles.set(settings.showProfiles);
         showFiles.set(settings.showFiles);
+        collapseItem.selectedProperty().bindBidirectional(sidebarCollapsed);
+        sidebarCollapsed.set(settings.sidebarCollapsed);
+        Button expand = new Button("»");
+        expand.getStyleClass().add("sidebar-toggle");
+        expand.setFocusTraversable(false);
+        expand.setTooltip(new Tooltip("Show the side bar: profiles and files (Ctrl+Shift+L)"));
+        expand.setOnAction(e -> expandSidebar());
+        rail.getChildren().setAll(expand);
+        rail.getStyleClass().add("sidebar-rail");
+        rail.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.PRIMARY) expandSidebar();
+        });
+        root.setLeft(rail);
         updateLeft();
+        sidebarCollapsed.addListener((o, a, b) -> {
+            settings.sidebarCollapsed = b;
+            updateLeft();
+            updateFilesArea();
+            terminals.stream().filter(t -> t.tab() == workspace.selectedTab()).findFirst().ifPresent(TerminalTab::focus);
+        });
         showProfiles.addListener((o, a, b) -> {
             settings.showProfiles = b;
             updateLeft();
@@ -188,7 +218,11 @@ public class MainWindow {
             updateFilesArea();
         });
 
-        HBox statusBar = new HBox(status);
+        Region statusSpacer = new Region();
+        HBox.setHgrow(statusSpacer, Priority.ALWAYS);
+        statusStats.setAlignment(javafx.geometry.Pos.CENTER_RIGHT);
+        HBox statusBar = new HBox(8, status, statusSpacer, statusStats);
+        statusBar.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         statusBar.getStyleClass().add("status-bar");
         root.setBottom(statusBar);
 
@@ -199,6 +233,7 @@ public class MainWindow {
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.G, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN), this::newGroup);
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN), () -> {
             showProfiles.set(true);
+            sidebarCollapsed.set(false);
             search.requestFocus();
         });
         stage.setTitle("jterm " + jterm.BuildInfo.version());
@@ -241,7 +276,32 @@ public class MainWindow {
         Menu view = new Menu("_View");
         showProfilesItem.setAccelerator(KeyCombination.keyCombination("Shortcut+Shift+B"));
         showFilesItem.setAccelerator(KeyCombination.keyCombination("Shortcut+Shift+E"));
-        view.getItems().addAll(showProfilesItem, showFilesItem);
+        collapseItem.setAccelerator(KeyCombination.keyCombination("Shortcut+Shift+L"));
+        Menu stats = new Menu("Host statistics (CPU, memory, disk, IO)");
+        for (AppSettings.StatsPlacement where : AppSettings.StatsPlacement.values()) {
+            javafx.scene.control.RadioMenuItem r = new javafx.scene.control.RadioMenuItem(where.label);
+            r.setToggleGroup(statsGroup);
+            r.setUserData(where);
+            r.setOnAction(e -> {
+                settings.statsPlacement = where;
+                applyStats();
+            });
+            stats.getItems().add(r);
+        }
+        stats.setOnShowing(e -> statsGroup.getToggles().forEach(t -> t.setSelected(t.getUserData() == settings.statsPlacement)));
+        MenuItem splitRight = item("Split right", null, () -> splitSelected(javafx.geometry.Orientation.HORIZONTAL));
+        MenuItem splitDown = item("Split down", null, () -> splitSelected(javafx.geometry.Orientation.VERTICAL));
+        MenuItem tile = item("Tile all connections", "Ctrl+Shift+T", workspace::tileAll);
+        MenuItem merge = item("Merge all panes", "Ctrl+Shift+M", workspace::mergeAll);
+        MenuItem nextPane = item("Next pane", "F6", this::focusNextPane);
+        view.setOnShowing(e -> {
+            Tab sel = workspace.selectedTab();
+            boolean canSplit = sel != null && workspace.canSplit(sel);
+            splitRight.setDisable(!canSplit);
+            splitDown.setDisable(!canSplit);
+        });
+        view.getItems().addAll(collapseItem, showProfilesItem, showFilesItem, new SeparatorMenuItem(),
+                splitRight, splitDown, tile, merge, nextPane, new SeparatorMenuItem(), stats);
         Menu tools = new Menu("_Tools");
         tools.getItems().addAll(
                 item("Users...", null, this::manageUsers),
@@ -728,11 +788,11 @@ public class MainWindow {
 
     /** @param p the resolved profile; reconnections and the Commands menu look it up again by id */
     private void openTerminal(Profile p) {
-        openTerminal(p, workspace.getTabs().size());
+        openTerminal(p, null);
     }
 
-    /** Opens a terminal tab at the given position in the tab bar. */
-    private void openTerminal(Profile p, int index) {
+    /** Opens a terminal tab in the active pane, or right after the given tab in its pane. */
+    private void openTerminal(Profile p, Tab after) {
         TerminalTab t = new TerminalTab(p, store::resolved,
                 prof -> Connectors.withBaseSession(prof, sessions), store::globalCommands, settings,
                 AppPaths.knownHostsFile(), () -> stage);
@@ -752,8 +812,8 @@ public class MainWindow {
         // the file panel follows the selected tab: open on a live SSH connection, closed otherwise
         t.onFilesAvailable(this::syncFilesPanel);
         t.onFilesGone(() -> Platform.runLater(this::syncFilesPanel));
-        workspace.getTabs().add(Math.min(index, workspace.getTabs().size()), t.tab());
-        workspace.getSelectionModel().select(t.tab());
+        if (after == null) workspace.add(t.tab());
+        else workspace.addAfter(t.tab(), after);
         t.connect();
     }
 
@@ -771,7 +831,13 @@ public class MainWindow {
         MenuItem close = item("Close", null, () -> closeTerminal(t));
         MenuItem closeOthers = item("Close other connections", null, () ->
                 new ArrayList<>(terminals).stream().filter(o -> o != t).forEach(this::closeTerminal));
-        ContextMenu menu = new ContextMenu(commands, new SeparatorMenuItem(), duplicate, new SeparatorMenuItem(),
+        MenuItem splitRight = item("Split right", null, () -> workspace.split(t.tab(), javafx.geometry.Orientation.HORIZONTAL));
+        MenuItem splitDown = item("Split down", null, () -> workspace.split(t.tab(), javafx.geometry.Orientation.VERTICAL));
+        MenuItem moveNext = item("Move to next pane", null, () -> workspace.moveToNextPane(t.tab()));
+        MenuItem tile = item("Tile all connections", null, workspace::tileAll);
+        MenuItem merge = item("Merge all panes", null, workspace::mergeAll);
+        Menu view = new Menu("Split view", null, splitRight, splitDown, moveNext, new SeparatorMenuItem(), tile, merge);
+        ContextMenu menu = new ContextMenu(commands, new SeparatorMenuItem(), duplicate, view, new SeparatorMenuItem(),
                 reconnect, disconnect,
                 new SeparatorMenuItem(), close, closeOthers);
         menu.setOnShowing(e -> {
@@ -780,6 +846,11 @@ public class MainWindow {
             reconnect.setText(t.isConnected() ? "Restart connection" : "Reconnect");
             disconnect.setDisable(!t.isConnected());
             closeOthers.setDisable(terminals.size() < 2);
+            splitRight.setDisable(!workspace.canSplit(t.tab()));
+            splitDown.setDisable(!workspace.canSplit(t.tab()));
+            moveNext.setDisable(workspace.paneCount() < 2);
+            tile.setDisable(terminals.size() < 2);
+            merge.setDisable(workspace.paneCount() < 2);
         });
         return menu;
     }
@@ -788,7 +859,7 @@ public class MainWindow {
     private void duplicateConnection(TerminalTab t) {
         Profile p = store.resolved(t.profileId());
         if (p == null) p = t.profile();
-        openTerminal(p, workspace.getTabs().indexOf(t.tab()) + 1);
+        openTerminal(p, t.tab());
         setStatus("Opened a second connection to \"" + p.name + "\"");
     }
 
@@ -800,7 +871,7 @@ public class MainWindow {
         }
         t.close();
         terminals.remove(t);
-        workspace.getTabs().remove(t.tab());
+        workspace.remove(t.tab());
     }
 
     private void importSessions() {
@@ -908,6 +979,7 @@ public class MainWindow {
     private void editSettings() {
         if (Dialogs.settings(stage, settings)) {
             saveSettings();
+            applyStats();
             UiTheme.refresh();
             editor.refreshAppearance();
         }
@@ -971,8 +1043,13 @@ public class MainWindow {
      */
     private void updateLeft() {
         List<javafx.scene.Node> items = new ArrayList<>();
-        if (showProfiles.get()) items.add(profilePanel);
-        if (showFiles.get()) items.add(filesArea);
+        if (!sidebarCollapsed.get()) {
+            if (showProfiles.get()) items.add(profilePanel);
+            if (showFiles.get()) items.add(filesArea);
+        }
+        // the strip with the expand button replaces the column while it is folded away
+        rail.setVisible(items.isEmpty());
+        rail.setManaged(items.isEmpty());
         boolean inSplit = split.getItems().contains(leftSplit);
         if (items.isEmpty()) {
             if (inSplit) {
@@ -989,8 +1066,11 @@ public class MainWindow {
             });
         }
         if (!inSplit) {
+            double position = settings.dividerPosition;
             split.getItems().add(0, leftSplit);
-            split.setDividerPositions(settings.dividerPosition);
+            split.setDividerPositions(position);
+            // the split pane lays the re-added column out at its minimum width: set the position again after that
+            Platform.runLater(() -> split.setDividerPositions(position));
         }
     }
 
@@ -999,17 +1079,59 @@ public class MainWindow {
      * and closes for other tabs, after a disconnection or when the tab is closed.
      */
     private void syncFilesPanel() {
-        Tab selected = workspace.getSelectionModel().getSelectedItem();
+        Tab selected = workspace.selectedTab();
         boolean live = terminals.stream().anyMatch(t -> t.tab() == selected && t.hasFiles());
         showFiles.set(live);
         updateFilesArea();
+        updateStatusStats();
+    }
+
+    /** Shows the selected connection's host statistics in the status bar, when they are placed there. */
+    private void updateStatusStats() {
+        javafx.scene.Node shown = null;
+        if (settings.statsPlacement == AppSettings.StatsPlacement.STATUS_BAR) {
+            Tab selected = workspace.selectedTab();
+            shown = terminals.stream().filter(t -> t.tab() == selected).findFirst()
+                    .map(TerminalTab::statsNode).orElse(null);
+        }
+        if (shown == null) statusStats.getChildren().clear();
+        else if (statusStats.getChildren().size() != 1 || statusStats.getChildren().get(0) != shown) {
+            statusStats.getChildren().setAll(shown);
+        }
+    }
+
+    /** After a change of the statistics placement or interval: starts or stops the pollers and moves the widgets. */
+    private void applyStats() {
+        statusStats.getChildren().clear();
+        terminals.forEach(TerminalTab::applyStatsPlacement);
+        updateStatusStats();
+        if (settings.statsPlacement != AppSettings.StatsPlacement.OFF && terminals.stream().noneMatch(TerminalTab::hasFiles)) {
+            setStatus("Host statistics appear in SSH connections to Linux hosts.");
+        }
+    }
+
+    private void expandSidebar() {
+        sidebarCollapsed.set(false);
+        if (!showProfiles.get() && !showFiles.get()) showProfiles.set(true);
+    }
+
+    /** Moves the selected connection to a new pane to the right or below. */
+    private void splitSelected(javafx.geometry.Orientation orientation) {
+        Tab sel = workspace.selectedTab();
+        if (sel != null) workspace.split(sel, orientation);
+    }
+
+    private void focusNextPane() {
+        workspace.focusNextPane();
+        terminals.stream().filter(t -> t.tab() == workspace.selectedTab()).findFirst().ifPresent(TerminalTab::focus);
     }
 
     /** Shows the files of the selected connection tab; each tab keeps its own folder and transfers. */
     private void updateFilesArea() {
-        Tab selected = workspace.getSelectionModel().getSelectedItem();
+        Tab selected = workspace.selectedTab();
         TerminalTab current = terminals.stream().filter(t -> t.tab() == selected).findFirst().orElse(null);
-        for (TerminalTab t : terminals) t.files().setShown(showFiles.get() && t == current);
+        boolean visible = showFiles.get() && !sidebarCollapsed.get();
+        for (TerminalTab t : terminals) t.files().setShown(visible && t == current);
         javafx.scene.Node shown = current == null ? noFiles : current.files().node();
         if (filesArea.getChildren().size() != 1 || filesArea.getChildren().get(0) != shown) {
             filesArea.getChildren().setAll(shown);

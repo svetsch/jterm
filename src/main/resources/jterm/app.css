@@ -135,3 +135,63 @@
 .about-value {
     -fx-font-family: "Consolas", monospace;
 }
+
+/* Side bar collapse */
+.sidebar-toggle {
+    -fx-padding: 2 7 2 7;
+    -fx-font-weight: bold;
+}
+
+.sidebar-rail {
+    -fx-padding: 6 2 6 2;
+    -fx-background-color: -jt-panel;
+    -fx-border-color: transparent -jt-border transparent transparent;
+    -fx-cursor: hand;
+}
+
+/* Split view: the active pane is outlined when there are several */
+.workspace {
+    -fx-padding: 0;
+}
+
+.workspace-pane {
+    -fx-border-color: transparent;
+    -fx-border-width: 2 0 0 0;
+}
+
+.workspace-pane.active-pane {
+    -fx-border-color: -accent transparent transparent transparent;
+}
+
+/* Host statistics widget */
+.host-stats .label {
+    -fx-font-size: 11px;
+}
+
+.host-stats-name {
+    -fx-text-fill: -jt-text-muted;
+    -fx-font-weight: bold;
+}
+
+.host-stats-value, .host-stats-rate {
+    -fx-text-fill: -jt-text-status;
+    -fx-font-family: "Consolas", monospace;
+}
+
+.host-stats-message {
+    -fx-text-fill: -jt-text-muted;
+}
+
+.host-stats-bar {
+    -fx-background-color: -jt-border;
+    -fx-background-radius: 2;
+}
+
+.host-stats-fill {
+    -fx-background-radius: 2;
+}
+
+.host-stats-fill.level-low { -fx-background-color: #16a34a; }
+.host-stats-fill.level-mid { -fx-background-color: #f59e0b; }
+.host-stats-fill.level-high { -fx-background-color: #dc2626; }
+.host-stats-fill.level-none { -fx-background-color: transparent; }

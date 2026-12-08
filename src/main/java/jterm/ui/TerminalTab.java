@@ -52,6 +52,12 @@ public class TerminalTab {
     private Runnable onFilesGone = () -> {
     };
     private final FilePanel files;
+    /** CPU / memory / disk / IO of the host (SSH on Linux), in the toolbar or in the window's status bar. */
+    private final HostStatsWidget stats = new HostStatsWidget();
+    /** Holds the stats widget in the toolbar when it is shown there. */
+    private final HBox statsSlot = new HBox();
+    private jterm.term.HostStatsPoller poller;
+    private int pollerInterval;
 
     private final String profileId;
     private final Function<String, Profile> profileLookup;
@@ -93,7 +99,7 @@ public class TerminalTab {
         disconnect.setOnAction(e -> disconnect());
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        ToolBar bar = new ToolBar(commandButtons, spacer, status, reconnect, disconnect);
+        ToolBar bar = new ToolBar(commandButtons, spacer, statsSlot, status, reconnect, disconnect);
         bar.getStyleClass().add("terminal-toolbar");
         root.setTop(bar);
     }
@@ -167,6 +173,7 @@ public class TerminalTab {
             if (connector == c) ended("Disconnected");
         }));
         widget.start();
+        applyStatsPlacement();
         if (c instanceof jterm.term.SshConnector ssh) {
             files.setSession(ssh.session());
             onFilesAvailable.run();
@@ -248,6 +255,7 @@ public class TerminalTab {
     }
 
     private void closeConnection() {
+        stopStats();
         boolean had = connector != null;
         files.setSession(null);
         Connector c = connector;
@@ -264,6 +272,64 @@ public class TerminalTab {
             }
         }
         if (had) onFilesGone.run();
+    }
+
+    // ---- Host statistics -------------------------------------------------------------------------------------
+
+    /**
+     * Starts or stops the statistics poller and puts the widget in the toolbar, after a connection or a change of
+     * {@link AppSettings#statsPlacement}. In the status bar placement the main window shows {@link #statsNode()}.
+     */
+    void applyStatsPlacement() {
+        AppSettings.StatsPlacement where = settings.statsPlacement == null
+                ? AppSettings.StatsPlacement.OFF : settings.statsPlacement;
+        boolean on = where != AppSettings.StatsPlacement.OFF && connector instanceof jterm.term.SshConnector;
+        if (!on || (poller != null && pollerInterval != settings.statsIntervalSeconds)) stopStats();
+        if (on && poller == null) {
+            startStats(((jterm.term.SshConnector) connector).session());
+        }
+        boolean inToolbar = on && where == AppSettings.StatsPlacement.TOOLBAR;
+        if (inToolbar && statsSlot.getChildren().isEmpty()) {
+            statsSlot.getChildren().setAll(stats.node());
+        } else if (!inToolbar) {
+            statsSlot.getChildren().clear();
+        }
+    }
+
+    /** The statistics widget, while the host's statistics are being read. */
+    javafx.scene.Node statsNode() {
+        return poller == null ? null : stats.node();
+    }
+
+    private void startStats(com.jcraft.jsch.Session session) {
+        if (session == null) return;
+        stats.waiting();
+        jterm.term.HostStatsPoller[] self = new jterm.term.HostStatsPoller[1];
+        self[0] = new jterm.term.HostStatsPoller(session, settings.statsIntervalSeconds,
+                new jterm.term.HostStatsPoller.Listener() {
+                    @Override
+                    public void stats(jterm.term.HostStats s) {
+                        Platform.runLater(() -> {
+                            if (poller == self[0]) stats.show(s);
+                        });
+                    }
+
+                    @Override
+                    public void unavailable(String reason) {
+                        Platform.runLater(() -> {
+                            if (poller == self[0]) stats.unavailable(reason);
+                        });
+                    }
+                });
+        poller = self[0];
+        pollerInterval = settings.statsIntervalSeconds;
+        poller.start();
+    }
+
+    private void stopStats() {
+        if (poller != null) poller.stop();
+        poller = null;
+        statsSlot.getChildren().clear();
     }
 
     public void focus() {
