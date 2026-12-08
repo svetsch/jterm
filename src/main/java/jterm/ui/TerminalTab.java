@@ -56,6 +56,8 @@ public class TerminalTab {
     private final HostStatsWidget stats = new HostStatsWidget();
     /** Holds the stats widget in the toolbar when it is shown there. */
     private final HBox statsSlot = new HBox();
+    /** Room kept in the toolbar next to the statistics, for its overflow button and its padding. */
+    private static final double STATS_RESERVE = 48;
     private jterm.term.HostStatsPoller poller;
     private int pollerInterval;
 
@@ -99,8 +101,12 @@ public class TerminalTab {
         disconnect.setOnAction(e -> disconnect());
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        ToolBar bar = new ToolBar(commandButtons, spacer, statsSlot, status, reconnect, disconnect);
+        // The statistics come first: a toolbar too narrow for its items (a split pane) moves the last ones into
+        // its overflow menu, and the widget shrinks to the room it has instead.
+        ToolBar bar = new ToolBar(statsSlot, commandButtons, spacer, status, reconnect, disconnect);
         bar.getStyleClass().add("terminal-toolbar");
+        bar.widthProperty().addListener((o, a, w) -> stats.fit(w.doubleValue() - STATS_RESERVE));
+        statsSlot.setManaged(false);
         root.setTop(bar);
     }
 
@@ -296,6 +302,8 @@ public class TerminalTab {
         } else if (!inToolbar) {
             statsSlot.getChildren().clear();
         }
+        statsSlot.setManaged(inToolbar);
+        stats.fit(inToolbar ? ((ToolBar) root.getTop()).getWidth() - STATS_RESERVE : Double.MAX_VALUE);
     }
 
     /** The statistics widget, while the host's statistics are being read. */
@@ -332,6 +340,7 @@ public class TerminalTab {
         if (poller != null) poller.stop();
         poller = null;
         statsSlot.getChildren().clear();
+        statsSlot.setManaged(false);
     }
 
     public void focus() {

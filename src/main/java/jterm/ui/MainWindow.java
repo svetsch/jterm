@@ -79,6 +79,8 @@ public class MainWindow {
     }
 
     private static final DataFormat DRAGGED_ID = new DataFormat("application/x-jterm-tree-node");
+    /** Half the width of a split pane divider: a divider position is the middle of the divider. */
+    private static final double DIVIDER_HALF_WIDTH = 3;
 
     private final Stage stage;
     private final ProfileStore store;
@@ -1053,7 +1055,7 @@ public class MainWindow {
         boolean inSplit = split.getItems().contains(leftSplit);
         if (items.isEmpty()) {
             if (inSplit) {
-                settings.dividerPosition = split.getDividerPositions()[0];
+                rememberSidebarWidth();
                 split.getItems().remove(leftSplit);
             }
             return;
@@ -1066,12 +1068,36 @@ public class MainWindow {
             });
         }
         if (!inSplit) {
-            double position = settings.dividerPosition;
             split.getItems().add(0, leftSplit);
-            split.setDividerPositions(position);
-            // the split pane lays the re-added column out at its minimum width: set the position again after that
-            Platform.runLater(() -> split.setDividerPositions(position));
+            restoreSidebarWidth();
         }
+    }
+
+    /** Notes the left column's width (pixels, and share of the window) before it is folded away or jterm closes. */
+    private void rememberSidebarWidth() {
+        if (!split.getItems().contains(leftSplit) || split.getDividers().isEmpty()) return;
+        settings.dividerPosition = split.getDividerPositions()[0];
+        if (leftSplit.getWidth() > 0) settings.sidebarWidth = leftSplit.getWidth();
+    }
+
+    /**
+     * Gives the re-added left column the width it had, in pixels, even when the window was resized meanwhile. The
+     * window is laid out first: a split pane lays a re-added item out at its minimum width, replacing a position
+     * set before that layout (it then came back a few pixels wide).
+     */
+    private void restoreSidebarWidth() {
+        javafx.scene.Parent root = split.getScene() == null ? null : split.getScene().getRoot();
+        if (root == null) {
+            split.setDividerPositions(settings.dividerPosition);
+            return;
+        }
+        root.applyCss();
+        root.layout();
+        double total = split.getWidth();
+        double position = settings.sidebarWidth > 0 && total > 0
+                ? (settings.sidebarWidth + DIVIDER_HALF_WIDTH) / total : settings.dividerPosition;
+        split.setDividerPositions(Math.max(0.05, Math.min(0.85, position)));
+        root.layout();
     }
 
     /**
@@ -1141,9 +1167,7 @@ public class MainWindow {
     private void saveSettings() {
         settings.windowWidth = stage.getWidth();
         settings.windowHeight = stage.getHeight();
-        if (split != null && split.getItems().contains(leftSplit) && split.getDividers().size() > 0) {
-            settings.dividerPosition = split.getDividerPositions()[0];
-        }
+        if (split != null) rememberSidebarWidth();
         try {
             settings.save(AppPaths.settingsFile());
         } catch (IOException ex) {

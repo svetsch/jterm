@@ -58,6 +58,8 @@ public class AppSettings {
     public double filesDividerPosition = 0.5;
     /** The whole left column (profile list and file panel) is folded away to give the terminals the full width. */
     public boolean sidebarCollapsed;
+    /** Width of the left column in pixels when it was last shown (0 = unknown: {@link #dividerPosition} is used). */
+    public double sidebarWidth;
 
     /** Where the CPU / memory / disk / IO widget of SSH connections is shown. */
     public StatsPlacement statsPlacement = StatsPlacement.OFF;

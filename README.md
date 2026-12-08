@@ -52,7 +52,7 @@ mvn -Pnative package
 The `native` profile runs `jpackage` from the JDK and produces two outputs:
 
 - `target\dist\jterm\jterm.exe`: a self-contained app folder (about 100 MB). It has its own trimmed Java runtime, so it runs on machines without Java.
-- `target\dist\jterm-1.3.1-windows-x64.zip`: the same folder, zipped for distribution.
+- `target\dist\jterm-1.3.2-windows-x64.zip`: the same folder, zipped for distribution.
 
 To build a Windows installer instead (Start-menu entry, desktop shortcut, per-user install), install the [WiX Toolset](https://wixtoolset.org/) and run:
 
@@ -153,7 +153,7 @@ New connections open in the active pane: the one last clicked, outlined in blue.
 
 **View › Host statistics** (also in **File › Settings...**) shows a small widget with the CPU, memory and root disk use, and the disk (IO) and network transfer rates of the host. Hover over it for details: I/O wait, load average, sizes. It can be shown:
 
-- **In the connection toolbar** of every SSH tab;
+- **In the connection toolbar** of every SSH tab, so each pane of a split view shows its own host. In a narrow pane the widget drops the rates, then the meters, to stay visible; the tooltip keeps every value;
 - **In the status bar**, for the selected tab of the active pane;
 - or not at all (**Off**, the default).
 

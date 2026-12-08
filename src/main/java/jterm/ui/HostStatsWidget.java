@@ -10,9 +10,12 @@ import javafx.scene.layout.StackPane;
 import javafx.util.Duration;
 import jterm.term.HostStats;
 
+import java.util.List;
+
 /**
  * A compact view of a remote host's load: CPU, memory and root disk use as small bars, then the disk and network
  * transfer rates. The details are in its tooltip. Shown in a connection's toolbar or in the window's status bar.
+ * In a narrow toolbar (a split pane) it drops the rates, then the meters from the right, to stay visible.
  */
 final class HostStatsWidget {
 
@@ -26,6 +29,9 @@ final class HostStatsWidget {
     private final Label net = new Label();
     private final Label message = new Label();
     private final Tooltip tooltip = new Tooltip();
+    /** Width the widget may take; {@link Double#MAX_VALUE} when it is not limited. */
+    private double room = Double.MAX_VALUE;
+    private boolean showingStats;
 
     HostStatsWidget() {
         box.getStyleClass().add("host-stats");
@@ -47,13 +53,47 @@ final class HostStatsWidget {
     void waiting() {
         message.setText("Reading host statistics...");
         tooltip.setText("The CPU use and the transfer rates appear after the second reading.");
-        box.getChildren().setAll(message);
+        showMessage();
     }
 
     void unavailable(String reason) {
         message.setText("Host stats n/a");
         tooltip.setText(reason);
+        showMessage();
+    }
+
+    /** Limits the widget to the given width, dropping the parts that do not fit. */
+    void fit(double width) {
+        room = width > 0 ? width : 0;
+        if (showingStats) layoutParts();
+        else message.setMaxWidth(room);
+    }
+
+    private void showMessage() {
+        showingStats = false;
+        message.setMaxWidth(room);
         box.getChildren().setAll(message);
+    }
+
+    /** The richest set of parts that fits in {@link #room}: rates, then the disk, memory and CPU meters. */
+    private void layoutParts() {
+        List<List<Node>> choices = List.of(List.of(cpu.node, mem.node, disk.node, io, net),
+                List.of(cpu.node, mem.node, disk.node, io), List.of(cpu.node, mem.node, disk.node),
+                List.of(cpu.node, mem.node), List.of(cpu.node));
+        List<Node> parts = List.of();
+        for (List<Node> c : choices) {
+            if (width(c) <= room) {
+                parts = c;
+                break;
+            }
+        }
+        if (!box.getChildren().equals(parts)) box.getChildren().setAll(parts);
+    }
+
+    private double width(List<Node> parts) {
+        double w = box.getSpacing() * (parts.size() - 1);
+        for (Node n : parts) w += n.prefWidth(-1);
+        return w;
     }
 
     void show(HostStats s) {
@@ -62,7 +102,8 @@ final class HostStatsWidget {
         disk.set(s.diskShare());
         io.setText("IO ↓" + HostStats.bytes(s.readRate()) + " ↑" + HostStats.bytes(s.writeRate()));
         net.setText("NET ↓" + HostStats.bytes(s.rxRate()) + " ↑" + HostStats.bytes(s.txRate()));
-        if (box.getChildren().size() != 5) box.getChildren().setAll(cpu.node, mem.node, disk.node, io, net);
+        showingStats = true;
+        layoutParts();
         tooltip.setText("CPU " + HostStats.percent(s.cpu()) + " (I/O wait " + HostStats.percent(s.ioWait()) + ")"
                 + (s.load().isEmpty() ? "" : "\nLoad average " + s.load())
                 + "\nMemory " + HostStats.bytes(s.memUsed()) + " used of " + HostStats.bytes(s.memTotal())
