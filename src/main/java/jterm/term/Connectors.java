@@ -56,6 +56,9 @@ public final class Connectors {
         if (r.port == null) r.port = base.port;
         if (r.username.isBlank()) r.username = base.username;
         if (r.privateKeyFile.isBlank()) r.privateKeyFile = base.privateKeyFile;
+        // the base session's keep-alive, unless the profile or its groups set one
+        int ping = SessionMapper.keepAliveSeconds(v);
+        if (r.keepAliveSeconds == null && ping > 0) r.keepAliveSeconds = ping;
         if (r.protocol == Profile.Protocol.SERIAL && base.protocol == Profile.Protocol.SERIAL && r.host.isBlank()) {
             r.serialLine = base.serialLine;
             r.serialSpeed = base.serialSpeed;

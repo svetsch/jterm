@@ -14,9 +14,20 @@ import java.io.SequenceInputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 /** Base of the built-in protocol clients: a byte stream pair exposed to the JediTermFX terminal. */
 public abstract class Connector implements TtyConnector {
+
+    /** Runs the keep-alive and anti-idle timers of every connection. */
+    private static final ScheduledExecutorService TIMERS = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "jterm-keepalive");
+        t.setDaemon(true);
+        return t;
+    });
 
     protected final Profile profile;
     protected final FxPrompts prompts;
@@ -30,6 +41,12 @@ public abstract class Connector implements TtyConnector {
     private volatile boolean closed;
     protected volatile int columns = 80;
     protected volatile int rows = 24;
+    /** When something was last sent (typing, pasting, commands, anti-idle), System.nanoTime(). */
+    private volatile long lastInput = System.nanoTime();
+    /** Keeps the bytes of the terminal, the anti-idle timer and keep-alive packets from interleaving. */
+    protected final Object writeLock = new Object();
+    private ScheduledFuture<?> keepAliveTask;
+    private ScheduledFuture<?> antiIdleTask;
 
     protected Connector(Profile profile, FxPrompts prompts) {
         this.profile = profile;
@@ -49,6 +66,53 @@ public abstract class Connector implements TtyConnector {
 
     /** Releases the connection's resources. */
     protected abstract void doClose();
+
+    /**
+     * Sends a keep-alive packet the remote end ignores (Telnet NOP...). Called every {@link Profile#effectiveKeepAlive()}
+     * seconds when {@link #hasKeepAlivePacket()}.
+     */
+    protected void sendKeepAlive() throws IOException {
+    }
+
+    /** True when this protocol sends its own keep-alive packets from {@link #sendKeepAlive()}. */
+    protected boolean hasKeepAlivePacket() {
+        return false;
+    }
+
+    /**
+     * Starts the keep-alive and anti-idle timers, once the connection is open. Anti-idle sends the profile's text
+     * when nothing was typed for its delay, then again after each further delay without typing.
+     */
+    public synchronized void startTimers() {
+        if (closed) return;
+        int keepAlive = profile.effectiveKeepAlive();
+        if (keepAlive > 0 && hasKeepAlivePacket() && keepAliveTask == null) {
+            keepAliveTask = TIMERS.scheduleWithFixedDelay(() -> {
+                if (closed) return;
+                try {
+                    sendKeepAlive();
+                } catch (IOException | RuntimeException ignored) {
+                    // the connection is going away; its reader notices
+                }
+            }, keepAlive, keepAlive, TimeUnit.SECONDS);
+        }
+        int idle = profile.effectiveAntiIdleSeconds();
+        if (idle > 0 && antiIdleTask == null) {
+            String text = profile.effectiveAntiIdleText();
+            long idleNanos = TimeUnit.SECONDS.toNanos(idle);
+            lastInput = System.nanoTime();
+            antiIdleTask = TIMERS.scheduleWithFixedDelay(() -> {
+                if (!closed && System.nanoTime() - lastInput >= idleNanos) writeQuietly(text);
+            }, 1, 1, TimeUnit.SECONDS);
+        }
+    }
+
+    private synchronized void stopTimers() {
+        if (keepAliveTask != null) keepAliveTask.cancel(false);
+        if (antiIdleTask != null) antiIdleTask.cancel(false);
+        keepAliveTask = null;
+        antiIdleTask = null;
+    }
 
     /** Called when the terminal is resized. */
     protected void onResize(int columns, int rows) {
@@ -101,8 +165,11 @@ public abstract class Connector implements TtyConnector {
     @Override
     public void write(byte[] bytes) throws IOException {
         if (out == null || closed) return;
-        out.write(bytes);
-        out.flush();
+        lastInput = System.nanoTime();
+        synchronized (writeLock) {
+            out.write(bytes);
+            out.flush();
+        }
     }
 
     @Override
@@ -154,6 +221,7 @@ public abstract class Connector implements TtyConnector {
     public void close() {
         if (closed) return;
         closed = true;
+        stopTimers();
         watcher.clear();
         try {
             doClose();

@@ -6,6 +6,7 @@ import jterm.model.Profile.ProxyType;
 import org.apache.commons.net.bsd.RLoginClient;
 import org.apache.commons.net.telnet.EchoOptionHandler;
 import org.apache.commons.net.telnet.SuppressGAOptionHandler;
+import org.apache.commons.net.telnet.TelnetCommand;
 import org.apache.commons.net.telnet.TelnetClient;
 import org.apache.commons.net.telnet.TerminalTypeOptionHandler;
 import org.apache.commons.net.telnet.WindowSizeOptionHandler;
@@ -79,6 +80,19 @@ public final class SocketConnectors {
         }
 
         @Override
+        protected boolean hasKeepAlivePacket() {
+            return true;
+        }
+
+        /** Telnet NOP (IAC NOP), which servers ignore, like PuTTY's Telnet keep-alives. */
+        @Override
+        protected void sendKeepAlive() throws IOException {
+            synchronized (writeLock) {
+                client.sendCommand((byte) TelnetCommand.NOP);
+            }
+        }
+
+        @Override
         protected void doClose() {
             try {
                 if (client != null) client.disconnect();
@@ -107,6 +121,8 @@ public final class SocketConnectors {
             String local = System.getProperty("user.name", "user");
             String remote = profile.username == null || profile.username.isBlank() ? local : profile.username.trim();
             String term = profile.terminalType == null || profile.terminalType.isBlank() ? "xterm" : profile.terminalType;
+            // Rlogin has no keep-alive message: TCP keep-alive at least lets the system probe the connection
+            if (profile.effectiveKeepAlive() > 0) client.setKeepAlive(true);
             client.rlogin(local, remote, term + "/38400");
             if (profile.password != null && !profile.password.isEmpty()) {
                 prompts().expect(PASSWORD_PROMPT, profile.password + "\r", Duration.ofSeconds(30), null);
@@ -140,6 +156,8 @@ public final class SocketConnectors {
             socket.connect(proxy == null ? new InetSocketAddress(host(profile), port(profile))
                     : InetSocketAddress.createUnresolved(host(profile), port(profile)), TIMEOUT_MS);
             socket.setTcpNoDelay(true);
+            // nothing can be added to a raw stream: TCP keep-alive only
+            if (profile.effectiveKeepAlive() > 0) socket.setKeepAlive(true);
             setStreams(socket.getInputStream(), socket.getOutputStream());
         }
 

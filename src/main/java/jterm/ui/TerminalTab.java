@@ -146,6 +146,7 @@ public class TerminalTab {
                 c = Connectors.create(effective, prompts, knownHosts, profileLookup);
                 c.setInitialSize(120, 32);
                 c.open();
+                c.startTimers();
                 Connector opened = c;
                 Platform.runLater(() -> attach(opened));
             } catch (Throwable ex) {

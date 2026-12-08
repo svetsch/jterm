@@ -172,6 +172,8 @@ public class ProfileEditor {
     private final ComboBox<String> terminalType = editableCombo();
     private final ComboBox<String> charset = editableCombo();
     private final TextField keepAlive = new TextField();
+    private final TextField antiIdle = new TextField();
+    private final TextField antiIdleText = new TextField();
     private final CommandListEditor commands = new CommandListEditor();
     private final Label inheritedCommands = new Label();
     // Appearance
@@ -206,6 +208,8 @@ public class ProfileEditor {
         port.setPrefColumnCount(6);
         proxyPort.setPrefColumnCount(6);
         keepAlive.setPrefColumnCount(6);
+        antiIdle.setPrefColumnCount(6);
+        antiIdleText.setPrefColumnCount(14);
         fontSize.setPrefColumnCount(6);
         groupNote.getStyleClass().add("help-text");
         groupNote.setWrapText(true);
@@ -447,7 +451,15 @@ public class ProfileEditor {
         f.row("Terminal type", terminalType);
         charset.getItems().addAll("UTF-8", "ISO-8859-1", "ISO-8859-15", "windows-1252", "IBM437");
         f.row("Character set", charset);
-        f.row("SSH keep-alive (s)", Form.hbox(keepAlive), "0 disables keep-alive packets.");
+        f.section("Keep the connection open");
+        f.row("Keep-alive (s)", Form.hbox(keepAlive), "Seconds between keep-alive packets, so that firewalls and "
+                + "routers do not drop an idle connection: SSH keep-alive messages, Telnet NOP, TCP keep-alive for "
+                + "Rlogin and Raw. Also used in PuTTY mode when set here or in a group. 0 = off.");
+        f.row("Send when idle after (s)", Form.hbox(antiIdle), "For servers that log idle sessions out: after this "
+                + "many seconds without typing, the terminal sends the text below. Empty or 0 = off.");
+        f.row("Text sent when idle", Form.hbox(antiIdleText), "Typed into whatever runs in the terminal. Escapes: "
+                + "\\r (Enter), \\n, \\t, \\0 (NUL), \\e (Esc), \\xHH. Empty = a NUL character, ignored by "
+                + "shells. A shell's TMOUT is only reset by a whole command line, such as \\r.");
         f.section("Predefined commands");
         Button clearSudo = new Button("Clear");
         clearSudo.setOnAction(e -> sudoPassword.clear());
@@ -527,6 +539,8 @@ public class ProfileEditor {
         comboPrompt(terminalType, Profile.DEFAULT_TERMINAL_TYPE + " (default)", h -> h.terminalType);
         comboPrompt(charset, Profile.DEFAULT_CHARSET + " (default)", h -> h.charset);
         text(keepAlive, Profile.DEFAULT_KEEP_ALIVE + " (default)", h -> h.keepAliveSeconds, false);
+        text(antiIdle, "off (default)", h -> h.antiIdleSeconds, false);
+        text(antiIdleText, "\\0 (default)", h -> h.antiIdleText, false);
         comboPrompt(fontFamily, "application default", h -> h.fontFamily);
         text(fontSize, "application default", h -> h.fontSize, false);
 
@@ -839,6 +853,8 @@ public class ProfileEditor {
             setCombo(terminalType, p.terminalType);
             setCombo(charset, p.charset);
             keepAlive.setText(p.keepAliveSeconds == null ? "" : p.keepAliveSeconds.toString());
+            antiIdle.setText(p.antiIdleSeconds == null ? "" : p.antiIdleSeconds.toString());
+            antiIdleText.setText(nz(p.antiIdleText));
             theme.setValue(nz(p.terminalTheme));
             Integer fg = TerminalTheme.parseHex(p.foregroundColor);
             Integer bg = TerminalTheme.parseHex(p.backgroundColor);
@@ -853,7 +869,7 @@ public class ProfileEditor {
             pasteButton.setValue(p.pasteButton == null ? Profile.PasteButton.DEFAULT : p.pasteButton);
             commands.setCommands(p.commands);
 
-            for (TextInputControl c : List.of(port, proxyPort, keepAlive, fontSize)) markError(c, false);
+            for (TextInputControl c : List.of(port, proxyPort, keepAlive, antiIdle, fontSize)) markError(c, false);
         } finally {
             loading = false;
         }
@@ -934,6 +950,9 @@ public class ProfileEditor {
         p.charset = comboText(charset);
         Integer ka = parseInt(keepAlive.getText());
         p.keepAliveSeconds = ka == null || ka < 0 ? null : ka;
+        Integer idle = parseInt(antiIdle.getText());
+        p.antiIdleSeconds = idle == null || idle < 0 ? null : idle;
+        p.antiIdleText = antiIdleText.getText();
         p.terminalTheme = theme.getValue() == null ? "" : theme.getValue();
         p.foregroundColor = overrideFg.isSelected() ? hex(foreground.getValue()) : "";
         p.backgroundColor = overrideBg.isSelected() ? hex(background.getValue()) : "";
@@ -969,6 +988,10 @@ public class ProfileEditor {
         boolean badKeepAlive = !keepAlive.getText().isBlank() && (ka == null || ka < 0);
         markError(keepAlive, badKeepAlive);
         if (badKeepAlive) errors.add("Keep-alive must be a number of seconds (0 = off).");
+        Integer idle = parseInt(antiIdle.getText());
+        boolean badIdle = !antiIdle.getText().isBlank() && (idle == null || idle < 0);
+        markError(antiIdle, badIdle);
+        if (badIdle) errors.add("\"Send when idle after\" must be a number of seconds (0 = off).");
         Float size = parseFloat(fontSize.getText());
         boolean badSize = !fontSize.getText().isBlank() && (size == null || size <= 0 || size > 96);
         markError(fontSize, badSize);
@@ -996,7 +1019,7 @@ public class ProfileEditor {
         for (TextInputControl c : List.of(name, host, port, username, notes, serialLine, password, privateKey,
                 certificate, authPlugin, remoteCommand, sudoPassword, logicalHost, hostKeys, proxyHost, proxyPort,
                 proxyUsername, proxyPassword, proxyCommand, proxyExcludes, logFile, preConnect, extraArgs, keepAlive,
-                fontSize)) {
+                antiIdle, antiIdleText, fontSize)) {
             props.add(c.textProperty());
         }
         for (ComboBox<String> c : List.of(baseSession, serialSpeed, terminalType, charset, fontFamily)) {

@@ -175,7 +175,7 @@ class InheritanceTest {
         assertTrue(web.restrictAcl, "explicit values are kept");
         assertEquals(Profile.Protocol.TELNET, db.protocol);
         assertEquals(10, db.keepAliveSeconds);
-        assertEquals(30, s.resolve(web).keepAliveSeconds);
+        assertEquals(30, s.resolve(web).effectiveKeepAlive());
 
         ProfileStore again = new ProfileStore(new Vault(file));
         again.unlock("old password".toCharArray());

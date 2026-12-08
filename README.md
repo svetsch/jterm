@@ -52,7 +52,7 @@ mvn -Pnative package
 The `native` profile runs `jpackage` from the JDK and produces two outputs:
 
 - `target\dist\jterm\jterm.exe`: a self-contained app folder (about 100 MB). It has its own trimmed Java runtime, so it runs on machines without Java.
-- `target\dist\jterm-1.2.0-windows-x64.zip`: the same folder, zipped for distribution.
+- `target\dist\jterm-1.3.0-windows-x64.zip`: the same folder, zipped for distribution.
 
 To build a Windows installer instead (Start-menu entry, desktop shortcut, per-user install), install the [WiX Toolset](https://wixtoolset.org/) and run:
 
@@ -80,7 +80,7 @@ Double-click a profile (or select it and press Enter) to connect. To change a pr
 - **Authentication**: password, private key (.ppk/OpenSSH), certificate, Pageant, keyboard-interactive, TIS, GSSAPI/Kerberos (auth, kex, delegation), username changes, bypass auth, no-trivial-auth, auth plugin.
 - **SSH**: protocol version, IPv4/IPv6, compression, connection sharing, pty, `-N`, remote command, agent and X11 forwarding, L/R/D tunnels, logical host name, pinned host keys.
 - **Proxy / jump host**: SOCKS4/5, HTTP, Telnet, Local command, and the three SSH proxy types. The jump host can be *another profile*, which allows multi-hop.
-- **Terminal & commands**: open mode, sudo password, terminal type, charset, keep-alive, and per-profile predefined commands.
+- **Terminal & commands**: open mode, sudo password, terminal type, charset, keep-alive and anti-idle (see [Keeping connections open](#keeping-connections-open)), and per-profile predefined commands.
 - **Logging & advanced**: session log, pre-connect command, `-restrict-acl`, `-v`, extra arguments.
 
 ## Groups and inheritance
@@ -183,6 +183,18 @@ Drag connection tabs to reorder them. Right-click a tab for:
 - **Restart connection** (closes the connection and opens it again), or **Reconnect** when it is closed;
 - **Disconnect**;
 - **Close** and **Close other connections**.
+
+## Keeping connections open
+
+The **Keep the connection open** section of a profile's (or group's) **Terminal & commands** tab has two settings. Profiles inherit them from their groups.
+
+- **Keep-alive (s)**, 30 by default: the seconds between keep-alive packets. They stop firewalls, NAT routers and VPNs from dropping a connection that has been idle for a while. The packets depend on the protocol:
+  - SSH sends keep-alive messages. The connection is closed only after 3 of them go unanswered, so a short network stall does not end the session.
+  - Telnet sends a Telnet NOP, which servers ignore.
+  - Rlogin and Raw turn on TCP keep-alive.
+  - PuTTY mode passes the value as PuTTY's *Seconds between keepalives*, but only when the profile or a group sets it. Otherwise the base session's or PuTTY's own setting applies.
+  - 0 turns keep-alive off.
+- **Send when idle after (s)** and **Text sent when idle** (anti-idle, built-in terminal only, off by default): after that many seconds without typing, the terminal sends the text, then again after each further idle period. Use it for servers that log idle sessions out. The text is typed into whatever runs in the terminal, and accepts the escapes `\r` (Enter), `\n`, `\t`, `\0`, `\e` (Esc) and `\xHH`. Empty means a NUL character, which shells ignore. A shell's `TMOUT` is only reset by a whole command line: use `\r`, which prints a new prompt.
 
 ## Copy and paste
 

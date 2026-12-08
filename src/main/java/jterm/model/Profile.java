@@ -134,8 +134,23 @@ public class Profile {
     public String terminalType = "";
     /** Empty = inherited, UTF-8 by default. */
     public String charset = "";
-    /** SSH keep-alive interval in seconds, 0 = off, null = inherited ({@link #DEFAULT_KEEP_ALIVE} by default). */
+    /**
+     * Seconds between keep-alive packets, which stop firewalls, NAT routers and servers from dropping an idle
+     * connection: SSH keep-alive messages, Telnet NOP, TCP keep-alive for Rlogin and Raw. In PuTTY mode it is
+     * PuTTY's "Seconds between keepalives" when set on the profile or a group. 0 = off, null = inherited
+     * ({@link #DEFAULT_KEEP_ALIVE} by default, see {@link #effectiveKeepAlive()}).
+     */
     public Integer keepAliveSeconds;
+    /**
+     * Anti-idle: after this many seconds without typing, the built-in terminal sends {@link #antiIdleText}, for
+     * servers that log idle sessions out. 0 = off, null = inherited (off by default).
+     */
+    public Integer antiIdleSeconds;
+    /**
+     * What anti-idle sends, with the escapes \r \n \t \0 \e \\ and \xHH (see {@link #unescape}). Empty = inherited,
+     * a NUL character by default.
+     */
+    public String antiIdleText = "";
     // ---- Appearance (empty / 0 = application default) ---------------------------------------------------------
     /** Terminal colour scheme name, see {@link TerminalTheme#BUILT_IN}. */
     public String terminalTheme = "";
@@ -168,6 +183,56 @@ public class Profile {
     public static final int DEFAULT_KEEP_ALIVE = 30;
 
     /** The password to type at sudo prompts. */
+    /** The keep-alive interval in seconds, with the default applied; 0 = off. */
+    public int effectiveKeepAlive() {
+        return keepAliveSeconds == null ? DEFAULT_KEEP_ALIVE : Math.max(0, keepAliveSeconds);
+    }
+
+    /** The anti-idle delay in seconds; 0 = off. */
+    public int effectiveAntiIdleSeconds() {
+        return antiIdleSeconds == null ? 0 : Math.max(0, antiIdleSeconds);
+    }
+
+    /** The text anti-idle sends, escapes decoded; a NUL character when none is set. */
+    public String effectiveAntiIdleText() {
+        return antiIdleText == null || antiIdleText.isEmpty() ? "\0" : unescape(antiIdleText);
+    }
+
+    /**
+     * Decodes the escapes \r \n \t \0 \e (Escape) \\ and \xHH (a character by its hexadecimal code). Other
+     * characters, and unknown escapes, are kept as they are.
+     */
+    public static String unescape(String s) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c != '\\' || i + 1 >= s.length()) {
+                sb.append(c);
+                continue;
+            }
+            char n = s.charAt(++i);
+            switch (n) {
+                case 'r' -> sb.append('\r');
+                case 'n' -> sb.append('\n');
+                case 't' -> sb.append('\t');
+                case '0' -> sb.append('\0');
+                case 'e' -> sb.append('\u001B');
+                case '\\' -> sb.append('\\');
+                case 'x' -> {
+                    String hex = s.substring(i + 1, Math.min(s.length(), i + 3));
+                    if (hex.matches("[0-9A-Fa-f]{2}")) {
+                        sb.append((char) Integer.parseInt(hex, 16));
+                        i += 2;
+                    } else {
+                        sb.append(c).append(n);
+                    }
+                }
+                default -> sb.append(c).append(n);
+            }
+        }
+        return sb.toString();
+    }
+
     public String effectiveSudoPassword() {
         return sudoPassword != null && !sudoPassword.isEmpty() ? sudoPassword : password == null ? "" : password;
     }

@@ -64,7 +64,18 @@ public final class SessionMapper {
             if (notBlank(p.logFile)) v.put("LogFileName", p.logFile.trim());
         }
         if (p.logClash == Profile.LogClash.ASK) v.put("LogFileClash", -1);
+        // keep-alive only when the profile or a group sets it, otherwise the base session's (or PuTTY's) applies;
+        // PuTTY adds PingInterval (minutes, older versions) to PingIntervalSecs
+        if (p.keepAliveSeconds != null) {
+            v.put("PingInterval", 0);
+            v.put("PingIntervalSecs", Math.max(0, p.keepAliveSeconds));
+        }
         return v;
+    }
+
+    /** A saved session's keep-alive interval in seconds (PingInterval minutes plus PingIntervalSecs); 0 = off. */
+    public static int keepAliveSeconds(Map<String, Object> v) {
+        return Math.max(0, num(v, "PingInterval", 0)) * 60 + Math.max(0, num(v, "PingIntervalSecs", 0));
     }
 
     /**

@@ -111,14 +111,15 @@ public final class Inheritance {
         if (r.serialFlowControl == null) r.serialFlowControl = Profile.DEFAULT_FLOW_CONTROL;
         if (r.terminalType == null || r.terminalType.isBlank()) r.terminalType = Profile.DEFAULT_TERMINAL_TYPE;
         if (r.charset == null || r.charset.isBlank()) r.charset = Profile.DEFAULT_CHARSET;
-        if (r.keepAliveSeconds == null) r.keepAliveSeconds = Profile.DEFAULT_KEEP_ALIVE;
+        // keepAliveSeconds stays null when nobody sets it (Profile.effectiveKeepAlive() applies the default), so
+        // that PuTTY mode keeps PuTTY's own keep-alive setting then
         if (r.noTrivialAuth == null) r.noTrivialAuth = false;
         if (r.noShell == null) r.noShell = false;
         if (r.restrictAcl == null) r.restrictAcl = false;
         if (r.verbose == null) r.verbose = false;
         for (String s : List.of("host", "username", "baseSession", "privateKeyFile", "certificateFile", "authPlugin",
                 "remoteCommand", "logicalHost", "proxyHost", "proxyUsername", "proxyCommand", "proxyExcludes",
-                "logFile", "preConnectCommand", "extraArgs", "terminalTheme", "foregroundColor", "backgroundColor",
+                "logFile", "preConnectCommand", "extraArgs", "antiIdleText", "terminalTheme", "foregroundColor", "backgroundColor",
                 "fontFamily", "notes", "name")) {
             try {
                 Field f = Profile.class.getField(s);

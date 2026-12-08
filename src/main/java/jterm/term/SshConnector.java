@@ -139,7 +139,13 @@ public class SshConnector extends Connector {
             s.setConfig("compression.s2c", "zlib@openssh.com,zlib,none");
             s.setConfig("compression.c2s", "zlib@openssh.com,zlib,none");
         }
-        if (p.keepAliveSeconds > 0) s.setServerAliveInterval(p.keepAliveSeconds * 1000);
+        int keepAlive = p.effectiveKeepAlive();
+        if (keepAlive > 0) {
+            s.setServerAliveInterval(keepAlive * 1000);
+            // like OpenSSH: give up after 3 unanswered keep-alives, not after the first one (JSch's default), so a
+            // short network stall does not close the session
+            s.setServerAliveCountMax(3);
+        }
         if (p.x11Forwarding == Toggle.ON) {
             s.setX11Host("127.0.0.1");
             s.setX11Port(6000);
