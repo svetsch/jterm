@@ -4,11 +4,14 @@ import com.techsenger.jeditermfx.core.Color;
 import com.techsenger.jeditermfx.core.TerminalColor;
 import com.techsenger.jeditermfx.core.TextStyle;
 import com.techsenger.jeditermfx.core.emulator.ColorPalette;
+import com.techsenger.jeditermfx.ui.TerminalActionPresentation;
 import com.techsenger.jeditermfx.ui.settings.DefaultSettingsProvider;
 import javafx.scene.text.Font;
 import jterm.model.Profile;
 import jterm.model.TerminalTheme;
 import jterm.store.AppSettings;
+
+import java.util.List;
 
 /**
  * The effective appearance of a terminal: the profile's choices, falling back to the application defaults.
@@ -114,6 +117,18 @@ public record TerminalLook(TerminalTheme theme, String fontFamily, float fontSiz
             @Override
             public boolean pasteOnMiddleMouseClick() {
                 return middlePaste;
+            }
+
+            /** No shortcut: Ctrl+L goes to the remote side (clear screen), see TerminalKeys. Still in the menu. */
+            @Override
+            public TerminalActionPresentation getClearBufferActionPresentation() {
+                return new TerminalActionPresentation("Clear Buffer", List.of());
+            }
+
+            /** No shortcut: Ctrl+F goes to the remote side (bash, less, vim), see TerminalKeys. Still in the menu. */
+            @Override
+            public TerminalActionPresentation getFindActionPresentation() {
+                return new TerminalActionPresentation("Find", List.of());
             }
         };
     }

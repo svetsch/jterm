@@ -6,7 +6,7 @@
 
     <groupId>jterm</groupId>
     <artifactId>jterm</artifactId>
-    <version>1.3.0</version>
+    <version>1.3.1</version>
     <name>jterm - terminal and PuTTY connection manager</name>
 
     <properties>
@@ -253,7 +253,7 @@
             <properties>
                 <jpackage.type>app-image</jpackage.type>
                 <!-- numeric version required by Windows installers -->
-                <native.version>1.3.0</native.version>
+                <native.version>1.3.1</native.version>
                 <native.vendor>jterm</native.vendor>
                 <!--
                     JDK modules of the bundled runtime: from `jdeps \-\-print-module-deps` on target/jterm.jar, plus modules

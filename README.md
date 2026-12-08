@@ -52,7 +52,7 @@ mvn -Pnative package
 The `native` profile runs `jpackage` from the JDK and produces two outputs:
 
 - `target\dist\jterm\jterm.exe`: a self-contained app folder (about 100 MB). It has its own trimmed Java runtime, so it runs on machines without Java.
-- `target\dist\jterm-1.3.0-windows-x64.zip`: the same folder, zipped for distribution.
+- `target\dist\jterm-1.3.1-windows-x64.zip`: the same folder, zipped for distribution.
 
 To build a Windows installer instead (Start-menu entry, desktop shortcut, per-user install), install the [WiX Toolset](https://wixtoolset.org/) and run:
 
@@ -210,6 +210,8 @@ In **Settings** you can switch off copy-on-select and choose which click pastes:
 - **Context menu only**.
 
 Each profile can override both settings in its **Terminal & commands** tab. When a program uses the mouse (vim, htop, mc…), hold **Shift** to select or paste.
+
+From the keyboard, **Ctrl+Shift+C** copies the selection and **Ctrl+Shift+V** pastes. As in PuTTY, every **Ctrl+letter** goes to the server: Ctrl+C interrupts (`top`, `ping`…), Ctrl+D ends input, Ctrl+Z suspends, Ctrl+L clears the screen, Ctrl+F moves forward. The terminal's own **Clear Buffer** and **Find** are in its context menu.
 
 ## About
 

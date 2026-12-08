@@ -174,6 +174,7 @@ public class TerminalTab {
             if (connector == c) ended("Disconnected");
         }));
         widget.start();
+        TerminalKeys.install(widget);
         applyStatsPlacement();
         if (c instanceof jterm.term.SshConnector ssh) {
             files.setSession(ssh.session());
